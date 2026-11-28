@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 6, col 6 to line 6, col 6 of module variable_path_args
+Cannot take subexpression of `s'.

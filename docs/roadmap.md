@@ -31,9 +31,6 @@ from TLC.
     behaviors are its worker's: it runs on until the error stops it, so
     they vary from run to run (151, 141, 142 states). Manyan's are those
     at the error. The runners keep the lines, but for their numbers.
-  - `-lint` of `s!Op(...)` with `s` a variable reports `Op`'s arity
-    where SANY first reports that it cannot take a subexpression of `s`
-    (as in 0.18.0).
 - Follow new TLC releases. For each one, re-pin
   the oracle and re-bless the tests that changed.
 - Give TLC's counterexample to a temporal property. Of 1500 random graphs

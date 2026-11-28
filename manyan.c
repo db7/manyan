@@ -5428,8 +5428,7 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
     if (d->kind == D_RECURSIVE) check_arity(e, d, e->segs[i].n, e->segs[i].args);   /* never defined, as SANY: one being defined */
     if (d->recursive == 2 || d->kind == D_RECURSIVE)
         semantic_error(seg_at(e, &e->segs[i]), "Subexpression of  `%s' used inside the operator's definition.", S(d->name));
-    if ((d->kind != D_OP && d->kind != D_THM && d->kind != D_FCN) || !d->body)
-        semantic_error(seg_at(e, &e->segs[i]), "Cannot take subexpression of `%s'.", S(d->name));
+    if (!d->body) semantic_error(seg_at(e, &e->segs[i]), "Cannot take subexpression of `%s'.", S(d->name));
     Selection sel = {0};
     if (e->segs[i].n || !op) check_arity(e, d, e->segs[i].n, e->segs[i].args);
     take(&sel, e, d->params, d->nparams, &e->segs[i]);
@@ -5631,6 +5630,8 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
             m = d->target;
             d = NULL;
         } else if (i + 1 < e->nseg) {
+            if (d->kind != D_OP && d->kind != D_THM && d->kind != D_FCN && d->kind != D_RECURSIVE)   /* before its arguments, as SANY */
+                semantic_error(seg_at(e, s), "Cannot take subexpression of `%s'.", S(d->name));
             resolve_call_args(d, s, sc, e);
             for (int k = i + 1; k < e->nseg; k++) resolve_args(e->segs[k].args, e->segs[k].n, sc);
             d = subexpression(e, d, i, &args, &nargs, want_arity > 0, sc);
