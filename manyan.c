@@ -11958,18 +11958,47 @@ static int nstates, capstates;
 static Buf store;
 /* The fingerprint set: open addressing on the fingerprint, each slot its
    state's index + 1 (0 is an empty slot), whose record holds it, under
-   the fingerprint's top 2 bits: states number under 2^29. */
+   the fingerprint's top 2 bits: states number under 2^29.
+
+   With -metadir, as TLC's DiskFPSet, the table holds the latest states,
+   in at most -fpmem, and the older ones are in a file, each fingerprint
+   with its index, in order: a full table is sorted and merged into a new
+   file, and emptied. A lookup the table misses reads one block of the
+   file, found by the first fingerprints of the blocks, which stay in
+   memory. With workers the table fills while a level is merged, and
+   spills as the next starts. */
 typedef struct { uint32_t state; } FpSlot;
 #define FP_INDEX(w) ((int)((w) & 0x3fffffff) - 1)
+typedef struct { uint64_t fp, state; } FpEntry;
+#define FP_BLOCK 256   /* entries in a block: 4 KB */
 
+static int nworkers = 1;   /* processes expanding states; with more than one, the store is shared */
 static FpSlot *fp_table;
 static int fp_size;
+static int fp_cap;            /* the slots the table may grow to, then its states go to the file; 0 for no end */
+static int fp_spilled;        /* the states in the file; the table has the later ones */
+static FpEntry *fp_file;      /* mapped */
+static uint64_t *fp_firsts;   /* each block's first fingerprint */
+static char *fp_paths[2];     /* the file and the next, in turn */
+static int fp_gen;            /* the files written, as workers forked before do not see them */
 
 static int fp_find(uint64_t fp) {
     if (!fp_size) return -1;
     for (int j = (int)(fp & (uint64_t)(fp_size - 1)); fp_table[j].state; j = (j + 1) & (fp_size - 1))
         if (fp_table[j].state >> 30 == fp >> 62 && state_fp(FP_INDEX(fp_table[j].state)) == fp) return FP_INDEX(fp_table[j].state);
-    return -1;
+    if (!fp_spilled || fp < fp_firsts[0]) return -1;
+    int lo = 0, hi = (fp_spilled + FP_BLOCK - 1) / FP_BLOCK;   /* the last block that starts at or before fp */
+    while (hi - lo > 1) {
+        int mid = (lo + hi) / 2;
+        if (fp_firsts[mid] <= fp) lo = mid; else hi = mid;
+    }
+    const FpEntry *e = fp_file + (size_t)lo * FP_BLOCK;
+    int n = fp_spilled - lo * FP_BLOCK < FP_BLOCK ? fp_spilled - lo * FP_BLOCK : FP_BLOCK;
+    for (lo = 0, hi = n; lo < hi;) {
+        int mid = (lo + hi) / 2;
+        if (e[mid].fp < fp) lo = mid + 1; else hi = mid;
+    }
+    return lo < n && e[lo].fp == fp ? (int)e[lo].state : -1;
 }
 
 static void fp_put(FpSlot *table, int size, uint64_t fp, int idx) {
@@ -12006,7 +12035,7 @@ static void *mapped(size_t bytes) {
    A checkpoint is written there too. */
 static const char *metadir;   /* -metadir; else checkpoints go to TLC's states */
 static char *run_path;
-static char *run_files[4];
+static char *run_files[6];
 static int nrun_files;
 
 static const char *run_dir(void) {
@@ -12035,13 +12064,19 @@ static char *run_file(const char *name) {
     return run_files[nrun_files++] = path;
 }
 
-static void *backed(const char *name, size_t bytes) {
-#if defined(__CYGWIN__) || !WIDE
-    (void)name, (void)bytes;
-    return NULL;
-#else
-    if (!metadir) return NULL;
-    char *path = run_file(name);
+/* The memory the run may take, as Java finds it: the machine's, or a
+   Linux container's limit. */
+static size_t memory_size(void) {
+    size_t n = (size_t)sysconf(_SC_PHYS_PAGES) * (size_t)sysconf(_SC_PAGESIZE);
+    unsigned long long limit;
+    FILE *f = fopen("/sys/fs/cgroup/memory.max", "r");
+    if (f && fscanf(f, "%llu", &limit) == 1 && limit < n) n = (size_t)limit;
+    if (f) fclose(f);
+    return n;
+}
+
+/* The file at path, emptied and mapped, bytes long. */
+static void *map_file(const char *path, size_t bytes) {
     int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644);
     void *p = fd < 0 || ftruncate(fd, (off_t)bytes) ? MAP_FAILED : mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_NORESERVE, fd, 0);
     if (fd >= 0) close(fd);
@@ -12051,6 +12086,14 @@ static void *backed(const char *name, size_t bytes) {
     maps = grown;
     maps[nmaps].p = p, maps[nmaps++].n = bytes;
     return p;
+}
+
+static void *backed(const char *name, size_t bytes) {
+#if defined(__CYGWIN__) || !WIDE
+    (void)name, (void)bytes;
+    return NULL;
+#else
+    return metadir ? map_file(run_file(name), bytes) : NULL;
 #endif
 }
 
@@ -12078,8 +12121,39 @@ static int fp_mapped;         /* the table is mapped, not allocated */
 static char *fp_region;       /* shared memory the tables are taken from, in turn */
 static size_t fp_region_used, fp_region_size;
 
+static int fp_slot_cmp(const void *a, const void *b) {
+    uint64_t x = state_fp(FP_INDEX(((const FpSlot *)a)->state)), y = state_fp(FP_INDEX(((const FpSlot *)b)->state));
+    return (x > y) - (x < y);
+}
+
+/* The table's states into the file, which the table's own slots sort. */
+static void fp_spill(void) {
+    if (!fp_paths[0]) fp_paths[0] = run_file("fps.0"), fp_paths[1] = run_file("fps.1");
+    int n = 0, total = nstates;
+    for (int j = 0; j < fp_size; j++) if (fp_table[j].state) fp_table[n++] = fp_table[j];
+    qsort(fp_table, (size_t)n, sizeof *fp_table, fp_slot_cmp);
+    FpEntry *old = fp_file, *e = map_file(fp_paths[++fp_gen & 1], sizeof *e * (size_t)total);
+    fp_firsts = xrealloc(fp_firsts, sizeof *fp_firsts * (size_t)((total + FP_BLOCK - 1) / FP_BLOCK));
+    for (int i = 0, j = 0, k = 0; k < total; k++) {
+        uint64_t fp = j < n ? state_fp(FP_INDEX(fp_table[j].state)) : 0;
+        e[k] = i < fp_spilled && (j == n || old[i].fp < fp) ? old[i++] : (FpEntry){fp, (uint64_t)FP_INDEX(fp_table[j++].state)};
+        if (k % FP_BLOCK == 0) fp_firsts[k / FP_BLOCK] = e[k].fp;
+    }
+    if (old) {
+        unmap(old);
+        if (truncate(fp_paths[~fp_gen & 1], 0)) {}   /* its disk given back */
+    }
+    fp_file = e;
+    fp_spilled = total;
+    memset(fp_table, 0, sizeof *fp_table * (size_t)fp_size);
+}
+
+/* Whether the table is full, so its states go to the file. */
+static int fp_full(void) { return fp_cap && (nstates - fp_spilled + 1) * 2 >= fp_cap; }
+
 static void fp_insert(int idx) {
-    if ((nstates + 1) * 2 >= fp_size) {
+    if (nworkers == 1 && fp_full()) fp_spill();
+    if ((nstates - fp_spilled + 1) * 2 >= fp_size) {
         if (fp_size >= 1 << 30) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
         int size = fp_size ? fp_size * 2 : 1 << 16;
         size_t bytes = sizeof(FpSlot) * (size_t)size;
@@ -12403,7 +12477,6 @@ static uint64_t fingerprint(Value **st) {
     return best;
 }
 
-static int nworkers = 1;   /* processes expanding states; with more than one, the store is shared */
 static int states_mapped;  /* the records are mapped once, as many as the search can hold */
 static int store_mapped;   /* and so is the store */
 
@@ -14093,7 +14166,7 @@ static Claim *claims;
 static char **results;   /* each worker's region */
 static int (*to_worker)[2], (*from_worker)[2];
 static pid_t *worker_pids;
-static int workers_running, forked_strs;
+static int workers_running, forked_strs, forked_fp_gen;
 static double growth = 1;      /* new states per state expanded, on the last level */
 static size_t max_claims, results_size;
 
@@ -14421,6 +14494,7 @@ static void start_workers(int n) {
     workers_running = 1;
     nforked = n;
     forked_strs = nstrs;
+    forked_fp_gen = fp_gen;
 }
 
 static void stop_workers(void) {
@@ -14482,7 +14556,8 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
        now hold newer ones. */
     int nbatches = (hi - lo + per - 1) / per;
     int want = job == EXPAND || job == INIT || nbatches >= nworkers ? nworkers - 1 : nbatches - 1;
-    if (workers_running && (nstrs != forked_strs || nforked < want)) stop_workers();
+    if (job == EXPAND && fp_full()) fp_spill();
+    if (workers_running && (nstrs != forked_strs || fp_gen != forked_fp_gen || nforked < want)) stop_workers();
     if (!workers_running) start_workers(want);
     control->lo = lo;
     control->hi = hi;
@@ -15493,6 +15568,7 @@ static int sim_violates(States *trace) {
     nstates = nlevels = 0;
     store.n = 0;
     if (fp_size) memset(fp_table, 0, sizeof(FpSlot) * (size_t)fp_size);
+    fp_spilled = 0;
     int prev = -1;
     sim_order = xrealloc(sim_order, sizeof(int) * (size_t)(trace->n + 1));
     sim_acts = xrealloc(sim_acts, sizeof(int) * (size_t)(trace->n + 1));
@@ -27905,7 +27981,7 @@ static void reset_check(void) {
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_seen); Z(actions); Z(nactions); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
-    Z(nstates); Z(capstates); Z(store); Z(fp_table); Z(fp_size); Z(fp_mapped); Z(fp_region);
+    Z(nstates); Z(capstates); Z(store); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_file); Z(fp_firsts); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits);
@@ -28045,6 +28121,12 @@ static int check_model(const ManyanOptions *o) {
     keep_going = o->keep_going;
     te_spec = !o->keep_going && !o->no_te_spec;
     metadir = o->metadir;
+#if WIDE && !defined(__CYGWIN__)
+    if (metadir) {
+        double bytes = o->fpmem > 1 ? o->fpmem : (o->fpmem ? o->fpmem : 0.25) * (double)memory_size();
+        for (fp_cap = 1 << 16; fp_cap < 1 << 30 && sizeof(FpSlot) * 2.0 * fp_cap <= bytes; fp_cap *= 2) {}
+    }
+#endif
     checkpoint_minutes = o->checkpoint, checkpoint_gzip = o->gzip, recover_from = o->recover;
     for (const char *const *p = o->properties; p && *p; p++) {
         const char *eq = strchr(*p, '=');
@@ -28403,10 +28485,15 @@ int main(int argc, char **argv) {
             long k = strtol(n, &end, 10);
             o.fp = *n && !*end && k == (int)k ? (int)k : -1;
         }
-        /* TLC's, for its own files and fingerprints and when it checks liveness: manyan has no files, and
-           checks liveness once the states are found */
         else if (!strcmp(argv[i], "-metadir") && i + 1 < argc) o.metadir = argv[++i];
-        else if ((!strcmp(argv[i], "-fpmem") || !strcmp(argv[i], "-fpbits") ||
+        else if (!strcmp(argv[i], "-fpmem") && i + 1 < argc) {
+            char *end, *n = argv[++i];
+            o.fpmem = strtod(n, &end);
+            if (!*n || *end || !(o.fpmem >= 0)) { fprintf(stderr, "manyan: -fpmem takes a fraction or bytes, not %s\n", n); return MANYAN_ERROR; }
+        }
+        /* TLC's, for its fingerprint set's files, its trace spec and when it checks liveness:
+           manyan writes no trace spec, and checks liveness once the states are found */
+        else if ((!strcmp(argv[i], "-fpbits") ||
                   !strcmp(argv[i], "-teSpecOutDir") || !strcmp(argv[i], "-lncheck")) && i + 1 < argc) i++;
         else if (strcmp(argv[i], "-noGenerateSpecTE") == 0) o.no_te_spec = 1;
         else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
