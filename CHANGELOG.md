@@ -1,3 +1,9 @@
+2026-11-29 0.19.1:
+
+- 0.19.0 on npm: its release skipped the WebAssembly package, as a test
+  of it still expected a simulation without an error to report no states
+  generated. The checker is 0.19.0's.
+
 2026-11-29 0.19.0:
 
 TLC's files and the options that keep them: Manyan writes, reads and
