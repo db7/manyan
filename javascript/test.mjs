@@ -78,7 +78,7 @@ await test("a simulation", ["-simulate", "-seed", "1", "S"], simulated, (r, { st
 });
 
 await test("a simulation with no error", ["-simulate", "num=2", "-depth", "3", "L"], cycle("[](x < 3)", true), (r) => {
-  assert.deepEqual([r.states, r.generated], [[], null]);   /* it reports no counts */
+  assert.deepEqual([r.states, r.generated], [[], 7]);   /* as TLC's closing report */
 });
 
 await test("a parse error", ["P"], spec("P", "VARIABLE", "INIT Init\n"), (r, { status }) => {
