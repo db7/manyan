@@ -1086,8 +1086,9 @@ def sim(engine, tlc, runs, seed):
         options += rng.choice([[], [], [], ["-dumpTrace", "json", "trace.json"], ["-dumpTrace", "tla", "trace.tla"]])
         ours = spec_runner.run(engine + options, path, MEMORY)
         theirs = spec_runner.run(spec_runner.oracle_command(tlc) + options, path, MEMORY)
-        # A temporal property's counterexample differs where its lasso leaves the
-        # behavior: TLC prints the behavior's first states instead (docs/manual.md).
+        # A temporal property's counterexample differs, and is reported, where its
+        # lasso leaves the behavior: TLC prints the behavior's first states instead,
+        # which may not be a behavior (docs/manual.md).
         if differs(ours, theirs):
             failed += 1
             print(f"DIFF {path.relative_to(ROOT)} {' '.join(options)}\n--- engine\n{ours}--- TLC\n{theirs}")

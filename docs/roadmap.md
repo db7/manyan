@@ -31,9 +31,6 @@ from TLC.
     behaviors are its worker's: it runs on until the error stops it, so
     they vary from run to run (151, 141, 142 states). Manyan's are those
     at the error. The runners keep the lines, but for their numbers.
-  - With `-seed 440 -depth 26 num=1`, `liveness/counter_example_box_action`
-    draws 2, 3, 1 where TLC draws 2, 1, 3 (`-generate`) and 2, 1, 2
-    (`-simulate`), as in 0.18.0.
   - `-lint` of `s!Op(...)` with `s` a variable reports `Op`'s arity
     where SANY first reports that it cannot take a subexpression of `s`
     (as in 0.18.0).
