@@ -13,25 +13,25 @@ Every other goal relies on people trusting a result from Manyan as much as one
 from TLC.
 
 - Run the specs of [tlaplus/Examples](https://github.com/tlaplus/Examples)
-  against TLC (`make full-bench`), and publish how many give identical
-  output ([full benchmark](fullbench.md)). Each spec that differs becomes a test in
-  `tests/spec` and then a fix. The goal is all of them.
-- The gaps the [manual](manual.md#limitations) lists by decision are
-  left, each for the reason it gives; one is reopened when a
-  specification needs it. Its known gaps are to be closed. The order of `Print` output in a simulation
-  that stops early is TLC's threads' timing.
-- Open, found by the fuzzers and not yet closed:
-  - `ToString` and `ToJson` keep a record's written order as TLC's Java
-    does in the search, not before it (an `ASSUME`, a constant-level
-    invariant; TLC sorts only a constant's definition), and keep it for
-    a variable's record in its state's invariants, where TLC has sorted
-    it as it fingerprints the state.
-  - Where an error stops a simulation, TLC's counts of states and
-    behaviors are its worker's: it runs on until the error stops it, so
-    they vary from run to run (151, 141, 142 states). Manyan's are those
-    at the error. The runners keep the lines, but for their numbers.
-- Follow new TLC releases. For each one, re-pin
-  the oracle and re-bless the tests that changed.
+  against TLC (`make full-bench`) and publish how many give identical
+  output ([full benchmark](fullbench.md)). Each spec that differs becomes
+  a test in `tests/spec`, then a fix. The goal is all of them.
+- The [manual](manual.md#limitations) lists the gaps left by decision,
+  each with its reason; one is reopened when a specification needs it.
+  Its known gaps are to be closed. Two differences are TLC's threads'
+  timing and stay: the order of `Print` output in a simulation that
+  stops early, and the counts after an error stops a simulation, as
+  TLC's worker runs on until stopped (the runners keep those lines but
+  for their numbers).
+- Open, found by the fuzzers:
+  - `ToString` and `ToJson` keep a record's written order, as TLC's Java
+    does, only in the search. Before it (an `ASSUME`, a constant-level
+    invariant) Manyan sorts the fields, where TLC sorts only a
+    constant's definition; and a variable's record keeps its order in
+    its state's invariants, where TLC sorted it as it fingerprinted the
+    state.
+- Follow new TLC releases: re-pin the oracle and re-bless the tests that
+  changed.
 - Give TLC's counterexample to a temporal property. Of 1500 random graphs
   `tests/fuzz.py live` makes on five seeds, each checked with the same
   random `-fp`, all print what TLC prints: Manyan orders a state's
@@ -59,31 +59,27 @@ from TLC.
   They should finish in milliseconds, fast enough to check on save, in a
   pre-commit hook or in CI.
 - Large models should fit in less memory per state, and state spaces
-  larger than RAM should check at disk speed. `-metadir` (after 0.18.0)
-  maps the store of states, their records and the steps liveness checks
-  from files, and keeps the fingerprint set as TLC's `DiskFPSet` does:
-  the latest states and their fingerprints in `-fpmem`'s share of the
-  memory, the older ones in a sorted file, one block read for a lookup
-  the table misses. In a Linux container without swap, PaxosCommit
-  (1.32M states, 149 MB in memory) is killed under 100 MB without
-  `-metadir`; with it, it checks under 100 MB in 55 s, as fast as
-  without a cap, under 50 MB in 180 s (506 s before the fingerprint
-  file) and under 30 MB in 984 s (killed after 46 minutes before).
-  What stays in memory:
-  - The check of a temporal property: of 810K states, a check of
-    `[]<>P` under fairness takes 300 MB more than the safety check's
-    33 MB, and is killed under 200 MB with `-metadir` or without: the
-    steps, now in files, are some 40 MB of it. The rest is per state: its decoded value, the product with the tableau, its
-    successors' fingerprints and atoms, and the cache of atoms. TLC's
-    `DiskGraph` keeps the product in files, with an in-memory table
-    from fingerprint to file offset. This is the next step.
-  - Every state found is kept, encoded, for traces and liveness. TLC
-    keeps only the states still to expand (`DiskStateQueue`), and for a
-    trace a file of each state's fingerprint and predecessor
-    (`TLCTrace`), from which it computes the states again.
-  - Up to 2^29 states: the fingerprint set's slots are 30 bits.
-  - Each spill rewrites the whole file, as TLC's does, so a table far
-    smaller than the states costs time quadratic in them.
+  larger than RAM should check at disk speed. `-metadir` maps the
+  states, their records and liveness's steps from files, and keeps the
+  fingerprint set as TLC's `DiskFPSet` does: the latest fingerprints in
+  `-fpmem`'s share of the memory, the older ones in a sorted file. In a
+  Linux container without swap, PaxosCommit (1.32M states, 149 MB in
+  memory) is killed under 100 MB without it, and with it checks under
+  100 MB in 55 s, as fast as uncapped, under 50 MB in 180 s and under
+  30 MB in 984 s. Still in memory, in order of what to move next:
+  - A temporal property's check. Of 810K states, `[]<>P` under fairness
+    takes 300 MB more than the safety check's 33 MB and is killed under
+    200 MB: per state, its decoded value, its product with the tableau,
+    its successors' fingerprints and atoms, and the cache of atoms. TLC's
+    `DiskGraph` keeps the product in files, with an in-memory table from
+    fingerprint to file offset.
+  - Every state found, encoded, for traces and liveness. TLC keeps only
+    the states still to expand (`DiskStateQueue`), and for a trace a
+    file of each state's fingerprint and predecessor (`TLCTrace`), from
+    which it computes the states again.
+  Limits: up to 2^29 states (the fingerprint set's slots are 30 bits),
+  and each spill rewrites the whole file, as TLC's does, so a table far
+  smaller than the states costs time quadratic in them.
 - Checking should scale with cores, liveness checking included.
 - Before any speedup is kept, `docs/benchmark.md` must show it and show no
   regression elsewhere.
@@ -92,16 +88,14 @@ from TLC.
 
 - Make `manyan.h` a stable C API: load a spec, check it, and walk the result
   without parsing printed text.
-- Ship it where people install their tools: the executable on PyPI, a
-  WebAssembly build on npm. Done in 0.14.0.
 - Build bindings on that API: Python first, then an editor or language
   server integration.
-- A browser playground, where anyone can paste a spec and check it with
-  nothing installed. Done in 0.14.0.
+- Done in 0.14.0: the executable on PyPI, a WebAssembly build on npm, and
+  a browser playground that checks a pasted spec with nothing installed.
 
 ## Next: 0.20.0
 
-0.19.0 wrote, read and named TLC's files: `-dump`, `-dumpTrace tla`,
+0.19 wrote, read and named TLC's files: `-dump`, `-dumpTrace tla`,
 `-metadir` with a fingerprint set on disk as TLC's, `-checkpoint`,
 `-recover` and `-gzip`, and a simulation's closing report as TLC's.
 
