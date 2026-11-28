@@ -811,6 +811,8 @@ static void print_operand(Buf *b, Value *v) {
     buf_puts(b, ")");
 }
 
+static int printing_kept;   /* printing as ToString */
+
 static void print_value(Buf *b, Value *v) {
     if (v->kind == V_LAMBDA) v = try_realize(v);
     if (v->kind == V_LAMBDA) { print_lambda(b, v); return; }
@@ -898,9 +900,10 @@ static void print_value(Buf *b, Value *v) {
         } else if (printed_as_record(v)) {
             buf_puts(b, "[");
             for (int i = 0; i < v->n; i++) {
+                size_t k = printing_kept ? manyan_kept(v, (size_t)i) : (size_t)i;
                 if (i) buf_puts(b, ", ");
-                buf_printf(b, "%s |-> ", S(v->u.fcn.keys[i]->u.i));
-                print_value(b, v->u.fcn.vals[i]);
+                buf_printf(b, "%s |-> ", S(v->u.fcn.keys[k]->u.i));
+                print_value(b, v->u.fcn.vals[k]);
             }
             buf_puts(b, "]");
         } else {
@@ -932,6 +935,14 @@ static char *value_str(Value *v) {
     Buf b = {0};
     print_value(&b, v);
     return buf_take(&b);
+}
+
+/* ToString prints a record as TLC's Java keeps it, Print in order. */
+static char *kept_str(Value *v) {
+    printing_kept++;
+    char *s = value_str(v);
+    printing_kept--;
+    return s;
 }
 
 /* TLC's pretty printer (tlc2.pprint.Format) breaks a value longer than
@@ -2207,7 +2218,7 @@ static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
     g->u.fcn.vals = alloc_raw(sizeof(Value *) * (size_t)f->n);
     memcpy(g->u.fcn.vals, f->u.fcn.vals, sizeof(Value *) * (size_t)f->n);
     g->u.fcn.vals[i] = val;
-    g->u.fcn.source = NULL;   /* a tuple TLC makes anew */
+    if (f->made != MADE_RECORD) g->u.fcn.source = NULL;   /* a tuple TLC makes anew, a record as written */
     /* Kept up to date only with a hash known: TLC hashes a set when it
        fingerprints the state, where an error is its own. */
     int known = val->kind <= V_MODEL || (val->kind == V_SET ? val->u.set.hash != 0
@@ -10004,7 +10015,7 @@ NATIVE(n_any) { UNUSED; return mk_lazy(L_ANY); }
 
 NATIVE(n_tostring) {
     UNUSED;
-    char *s = value_str(printable(a[0], "Cannot invoke \"tlc2.value.impl.Value.toString(StringBuffer, int, boolean)\" because \"r.values[i]\" is null"));
+    char *s = kept_str(printable(a[0], "Cannot invoke \"tlc2.value.impl.Value.toString(StringBuffer, int, boolean)\" because \"r.values[i]\" is null"));
     return mk_str(intern(s));
 }
 
@@ -13184,6 +13195,8 @@ static int check_possibles(void) {
    the check: the simulator reports it plainly, with its status, even
    after an error; the model checker as an unexpected exception, but
    ignores it after an error, or with -continue reports it and returns -1. */
+static int post_given;   /* checking a postcondition the command line gives */
+
 static int check_posts(int after_error) {
     Def **d = NEWN(Def *, nposts + 1);
     for (int i = 0; i < nposts; i++) {
@@ -13216,6 +13229,7 @@ static int check_posts(int after_error) {
     for (int i = 0; i < nposts && !status; i++) {
         Buf b = {0};
         loc_text(&b, d[i]->body);
+        post_given = posts[i].module != 0;
         if (sigsetjmp(here, 0)) {
             printf("Error: Evaluating postcondition %s at %s failed.\n", S(posts[i].name), b.s);
             print_error_text();
@@ -13885,6 +13899,24 @@ static Value *counter_example_record(Value *states, Value *steps) {
     return mk_record(2, (const char *[]){"state", "action"}, (Value *[]){states, steps});
 }
 
+/* A CounterExample as TLC's Java builds it, for ToString and Json: action
+   first, but in the configuration's postconditions where TLC sets up a
+   trace spec, which has normalized it. */
+static Expr *built;
+
+static Value *as_built(Value *ce) {
+    if (!built) {
+        Arena *saved = arena;
+        arena = &perm_arena;
+        built = NEW(Expr);
+        built->kind = X_RECORD, built->n = 2, built->segs = NEWN(Seg, 2);
+        built->segs[0].name = intern("action"), built->segs[1].name = intern("state");
+        arena = saved;
+    }
+    ce->u.fcn.source = te_spec && !post_given ? NULL : built;
+    return ce;
+}
+
 static Value *counter_example(void) {
     if (!checking_posts || !post_trace.n || sim_drops(post_trace.loop)) {
         if (!empty_counter_example) {
@@ -13893,9 +13925,9 @@ static Value *counter_example(void) {
             empty_counter_example = counter_example_record(mk_set(0), mk_set(0));
             arena = saved;
         }
-        return empty_counter_example;
+        return as_built(empty_counter_example);
     }
-    if (post_trace.value) return post_trace.value;
+    if (post_trace.value) return as_built(post_trace.value);
     int n = post_trace.n;
     Value **node = NEWN(Value *, n), *states = mk_set(n), *steps = mk_set(n - 1 + (post_trace.loop > 0));
     for (int i = 0; i < n; i++) {
@@ -13912,7 +13944,7 @@ static Value *counter_example(void) {
         step->u.fcn.vals[1] = action_value(act < 0 ? -2 : act);   /* TLC knows no action of an initial state */
         step->u.fcn.vals[2] = node[last ? post_trace.loop - 1 : i + 1];
     }
-    return post_trace.value = counter_example_record(set_normalize(states), set_normalize(steps));
+    return as_built(post_trace.value = counter_example_record(set_normalize(states), set_normalize(steps)));
 }
 
 /* ToTrace(ce): the states of a CounterExample, in order. */
@@ -28024,7 +28056,7 @@ static void reset_check(void) {
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning);
-    Z(keep_going); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(sim_stopped); Z(json_traced); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses);
+    Z(keep_going); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(sim_stopped); Z(json_traced); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed);
     Z(starting); Z(registers); Z(nregisters); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
@@ -28232,7 +28264,6 @@ static int check_model(const ManyanOptions *o) {
         }
         root->extends[root->nextends++] = intern_n(*p, (int)(bang - *p));
     }
-    if (ntraces) intern("action");   /* before CounterExample's "state", as TLC */
     for (int k = 0; k < ntraces; k += 2)   /* -dumpTrace tla's IOUtils names it, before TLCGet's "name" */
         if (!strcmp(traces[k], "tla")) intern("parameters");
     for (int k = 0; k < ntraces; k += 2) root->extends[root->nextends++] = intern(trace_module(traces[k])), json_traced |= !strcmp(traces[k], "json");

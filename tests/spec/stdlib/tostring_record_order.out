@@ -1,0 +1,13 @@
+[a |-> 2, b |-> 1]
+<<"lit", "[b |-> 1, a |-> 2]", "{\"b\":1,\"a\":2}">>
+<<"const", "[a |-> 2, b |-> 1]", "{\"a\":2,\"b\":1}">>
+<<"op", "[b |-> 1, a |-> 2]">>
+<<"set", "{[b |-> 1, a |-> 2]}">>
+<<"except", "[b |-> 3, a |-> 2]", "{\"b\":1,\"a\":4}">>
+<<"seq", "<<[b |-> 1, a |-> 2]>>">>
+<<"fcn", "[b |-> 1, a |-> 2]">>
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 0

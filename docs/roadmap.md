@@ -21,12 +21,11 @@ from TLC.
   specification needs it. Its known gaps are to be closed. The order of `Print` output in a simulation
   that stops early is TLC's threads' timing.
 - Open, found by the fuzzers and not yet closed:
-  - With `-dumpTrace`, a spec's own `POSTCONDITION` that prints
-    `CounterExample` shows TLC's record `state` first, as TLC builds it,
-    where Manyan prints it sorted, `action` first (the manual's
-    limitation). Closing it means keeping a record in the order it was
-    built until a field of it is read, as TLC normalizes then. It is
-    most of what `fuzz-check` and `fuzz-sim` still report.
+  - `ToString` and `ToJson` keep a record's written order as TLC's Java
+    does in the search, not before it (an `ASSUME`, a constant-level
+    invariant; TLC sorts only a constant's definition), and keep it for
+    a variable's record in its state's invariants, where TLC has sorted
+    it as it fingerprints the state.
   - Where an error stops a simulation, TLC's counts of states and
     behaviors are its worker's: it runs on until the error stops it, so
     they vary from run to run (151, 141, 142 states). Manyan's are those

@@ -567,10 +567,11 @@ Known gaps, not decisions, each to be closed:
   temporal property, with the same verdict, where Manyan checks it as an
   invariant: TLC's `-dump FILE` then writes each state again after its
   successors.
-- With `-dumpTrace`, a `POSTCONDITION` of the spec's own that prints
-  `CounterExample` shows TLC's record as TLC builds it, `state` first,
-  where Manyan prints its fields in order, `action` first, as `ToString`
-  and the written file have them.
+- `ToString` and `ToJson` print a record as TLC keeps it, its fields as
+  written, in the search. Before it, as of an `ASSUME`, Manyan sorts
+  them where TLC keeps them but for a constant's definition, and a
+  variable's record keeps its order in an invariant of that state, where
+  TLC has sorted it.
 - With some `-fp` seeds, TLC closes a liveness counterexample whose cycle
   ends where it starts, in its state but not its tableau node, by
   printing that state again and `State N: Stuttering` with the cycle's
