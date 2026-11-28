@@ -9424,6 +9424,7 @@ static Value *registers_all(int named) {
 static int64_t search_counter(const char *key);
 static int checking_posts;   /* the search is over and its postconditions are being checked */
 static long sim_traces;   /* the behavior a simulation generates, from 1; 0 for the initial states */
+static int sim_reporting;   /* TLC's progress reports have begun: the initial states are found */
 static Value *search_config(void);
 static Value *tlc_revision(void);
 static Value *sim_stats(void);
@@ -13191,7 +13192,7 @@ static int check_posts(int after_error) {
         else if (posts[i].module) buf_printf(&why, "Could not find operator: %s in module: %s", S(posts[i].name), S(posts[i].module));
         else d[i] = late_def(posts[i].name, "post condition", &why);
         if (d[i]) continue;
-        if (simulating) printf("Error: %s\n", why.s);
+        if (simulating) printf("Error: %s\n", why.s), sim_reporting = 0;   /* thrown out of TLC's simulator */
         else if (!after_error || keep_going) {
             print_exception("java.lang.RuntimeException", ": ");
             printf("%s\n", why.s);
@@ -15473,10 +15474,10 @@ static Defer *sim_defers;     /* each successor kept's TLCDefer */
 static int sim_defers_cap;
 
 static int sim_succ_emit(void) {
-    generated++;
     Value **s1 = sim_checked = sim_state();
     for (int v = 0; v < nvars; v++)
         if (!s1[v]) return sim_failed = 1;
+    generated++;   /* as TLC counts a successor, once complete */
     if ((sim_bad = check_list(invariants, ninvariants, s1)) >= 0) return sim_failed = 2;
     if ((sim_bad = check_actions(action_props, naction_props, cur_state, s1)) >= 0) return sim_failed = 3;
     int kept = check_list(constraints, nconstraints, s1) < 0 && check_actions(action_constraints, naction_constraints, cur_state, s1) < 0;
@@ -15541,29 +15542,36 @@ static void sim_print(States *trace) {
 
 /* An error TLC catches as an exception: one raised outside its evaluator,
    and in a simulated behavior (in_behavior) a TLCRuntimeException, is
-   reported plainly, any other as unexpected. */
-static void report_exception(int in_behavior) {
+   reported plainly, any other as unexpected. Returns whether TLC's
+   simulator then prints its counts: for one unexpected but its own
+   TLCRuntimeException, which it prints as a java.lang.RuntimeException. */
+static int report_exception(int in_behavior) {
     if (simulating && error_java && !strcmp(error_java, "java.lang.OutOfMemoryError")) {   /* its worker's catch */
         printf("Error: Java ran out of memory.  Running Java with a larger memory allocation\n"
                "pool (heap) may fix this.  But it won't help if some state has an enormous\n"
                "number of successor states, or if TLC must compute the value of a huge set.\n");
-        return;
+        return 0;
     }
     if (stackless || (in_behavior && error_module == 2)) {
         printf("Error: ");
         print_error_text();
-        return;
+        return 0;
     }
-    print_exception(error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
+    const char *java = error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException";
+    print_exception(java, ": ");
     print_error_text();
+    return strcmp(java, "java.lang.RuntimeException") != 0;
 }
 
-/* A behavior to the error that stops TLC's simulator, then its
-   postconditions, the behavior their CounterExample. */
-static void sim_print_stopped(States *b) {
+static void sim_summary(void);
+
+/* A behavior to the error that stops TLC's simulator, its counts if
+   counted, then its postconditions, the behavior their CounterExample. */
+static void sim_print_stopped(States *b, int counted) {
     sim_print(b);
+    if (counted) sim_summary();
     if (!nposts) return;
-    printf("\n");
+    if (!counted) printf("\n");
     sim_stopped = 1;
     post_behavior(b->a, b->act, b->n, 0, 0, 1);
     check_posts(1);
@@ -15617,10 +15625,27 @@ static int sim_violates(States *trace) {
     return violated;
 }
 
-static void sim_summary(int64_t seed, int64_t aril) {
+static int64_t sim_seed, sim_aril;
+
+static void sim_summary(void) {
     printf("The number of states generated: %" PRId64 "\n", generated);
     found_counts(generated, -1, -1, -1);
-    printf("Simulation using seed %lld and aril %lld\n", (long long)seed, (long long)aril);
+    printf("Simulation using seed %lld and aril %lld\n", (long long)sim_seed, (long long)sim_aril);
+}
+
+/* TLC's last progress report, as the simulation ends, at which it checks
+   _PERIODIC. */
+static void sim_progress(void) {
+    double var = (double)(sim_levels >> 32) / (sim_traces + 1.0);
+    printf("Progress: %" PRId64 " states checked, %ld traces generated (trace length: mean=%d, var(x)=%lld, sd=%lld)\n",
+           generated, sim_traces, (int32_t)(sim_levels & 0xffffffff), llround(var), llround(sqrt(var)));
+    Value *periodic = periodic_expr ? eval(periodic_expr, root_ctx) : NULL;
+    if (periodic && periodic->kind == V_BOOL && !periodic->u.i) {
+        Buf b = {0};
+        loc_text(&b, periodic_expr->def->body);
+        printf("Error: Assumption %s is false.\n", b.s);   /* TLC's stops the simulation, not its exit status */
+        xfree(b.s);
+    }
 }
 
 /* Behavior t, ended without an error, as TLC writes it for -simulate
@@ -15649,11 +15674,10 @@ static EvalState sim_fresh;
 /* Random simulation (§10.8): TLC's behaviors for the seed, from one worker.
    The initial states are kept for good; a behavior, with all it
    evaluates, until it ends. */
-static int simulate(const ManyanOptions *o) {
-    int64_t seed = draw_seed;
-    rng_seed(seed);
+static int sim_run(const ManyanOptions *o) {
+    rng_seed(sim_seed = draw_seed);
     for (int64_t i = 0; i < o->aril; i++) rng_index(1);
-    int64_t aril = rng_aril;
+    sim_aril = rng_aril;
     rng_seed(jr_long(&rng));
     long depth = sim_depth < 0 ? INT32_MAX : sim_depth;   /* -1, TLC's Integer.MAX_VALUE */
     nimplied_inits = 0;   /* TLC's simulator ignores the properties that are state predicates */
@@ -15674,22 +15698,25 @@ static int simulate(const ManyanOptions *o) {
             printf("While working on the initial state:\n");
             print_state(error_state);
             printf("\n");
-            sim_summary(seed, aril);
+            sim_summary();
             return MANYAN_ERROR;
         }
         if (invariant || checking(action_props, naction_props)) {
             printf("Error: Evaluating %s %s failed.\n", invariant ? "invariant" : "action property", S(error_check->name));
             print_error_text();
-            sim_print_stopped(sim_behavior(trace, sim_checked, cur_action));
-            sim_summary(seed, aril);
+            sim_print_stopped(sim_behavior(trace, sim_checked, cur_action), 1);
             return invariant ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS;
         }
-        report_exception(trace->n > 0);
+        int counted = report_exception(trace->n > 0);
         int status = trace->n && error_module == 2 ? error_status : MANYAN_ERROR;
-        if (trace->n && !sim_printing) {
-            error_check = NULL;
-            sim_print_stopped(sim_behavior(trace, NULL, 0));
+        if (sim_printing) {   /* TLC's printing a behavior fails out of its simulator */
+            sim_reporting = 0;
+            return status;
         }
+        if (trace->n) {
+            error_check = NULL;
+            sim_print_stopped(sim_behavior(trace, NULL, 0), counted);
+        } else sim_summary();   /* for any, as TLC computes Init */
         return status;
     }
     arena = &sim_init_arena;
@@ -15722,6 +15749,7 @@ static int simulate(const ManyanOptions *o) {
             printf("While working on the initial state:\n");
             print_state(st);
             printf("\n");
+            sim_summary();
             return MANYAN_ERROR;
         }
         if (violated) return violated;
@@ -15737,6 +15765,7 @@ static int simulate(const ManyanOptions *o) {
     }
     sim_init_states.n = in_model;
     printf("Finished computing initial states: %d distinct state generated.\n", sim_init_states.n);
+    sim_reporting = 1;
     arena = &perm_arena;
     collect_fairnesses();
     arena = &scratch_arena;
@@ -15761,7 +15790,7 @@ static int simulate(const ManyanOptions *o) {
                        for its trace spec, fails on it; without either, the configured
                        ones are checked on it. */
                     if (first_trace) {
-                        sim_summary(seed, aril);
+                        sim_summary();
                         if (!strcmp(first_trace, "tla"))
                             printf("Error: Postcondition _TLAPlusCounterExample at line 19, col 5 to line 28, col 75 of module _TLAPlusCounterExample is false.\n");
                         else
@@ -15773,14 +15802,15 @@ static int simulate(const ManyanOptions *o) {
                         return MANYAN_FAILURE_EVAL;
                     }
                     if (!te_spec) {
+                        sim_summary();
                         if (!nposts) return MANYAN_FAILURE_EVAL;
                         sim_stopped = 1;
                         post_behavior(b->a, b->act, b->n, 0, 0, 1);
-                        sim_summary(seed, aril);
                         int post = check_posts(1);
                         return post ? post : MANYAN_FAILURE_EVAL;
                     }
-                    printf("\nError: Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.\n"
+                    sim_summary();
+                    printf("Error: Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.\n"
                            "Attempted to apply the operator overridden by the Java method\n"
                            "public static final tlc2.value.IValue tlc2.module._TLCTrace.ioSerialize(tlc2.value.IValue,tlc2.value.impl.StringValue) throws java.io.IOException,\n"
                            "but it produced the following error:\n"
@@ -15797,8 +15827,8 @@ static int simulate(const ManyanOptions *o) {
                     status = MANYAN_VIOLATION_DEADLOCK;
                 } else break;
                 sim_print(b);
+                sim_summary();
                 post_behavior(b->a, b->act, b->n, 0, 0, 1);
-                sim_summary(seed, aril);
                 if (!keep_going) {
                     int post = check_posts(1);
                     return post ? post : status;
@@ -15812,25 +15842,31 @@ static int simulate(const ManyanOptions *o) {
         }
         if (exit_requested) break;   /* TLCSet("exit"): the simulation ends after the step */
         if (ended) continue;
-        if (ntemporal_props && sim_violates(sim_behavior(trace, NULL, 0))) {
-            sim_summary(seed, aril);
+        States *checked = ntemporal_props ? sim_behavior(trace, NULL, 0) : NULL;
+        /* TLC's level of the last state: where it checks liveness, without the
+           finite stuttering, but for a last state dropped so */
+        int n = trace->n;
+        long len = checked && !same_state(trace->a[n - 1], trace->a[n > 1 ? n - 2 : 0]) ? checked->n : n;
+        if (checked && sim_violates(checked)) {
+            sim_summary();
             int post = check_posts(1);
             return post ? post : MANYAN_VIOLATION_LIVENESS;
         }
-        sim_level(trace->n < depth ? trace->n : depth);
+        sim_level(len < depth ? len : depth);
         if (o->trace_file) sim_write(o->trace_file, t, sim_behavior(trace, NULL, 0));
     }
     handler = NULL;
-    int post = check_posts(0);
-    printf("Progress: %" PRId64 " states checked.\n", generated);
-    Value *periodic = periodic_expr ? eval(periodic_expr, root_ctx) : NULL;
-    if (periodic && periodic->kind == V_BOOL && !periodic->u.i) {
-        Buf b = {0};
-        loc_text(&b, periodic_expr->def->body);
-        printf("Error: Assumption %s is false.\n", b.s);   /* TLC's stops the simulation, not its exit status */
-        xfree(b.s);
-    }
-    return post;
+    return check_posts(0);
+}
+
+/* As TLC's, which reports its progress once the initial states are found,
+   then, as it ends, its counts, unless it ends on an error: with -continue
+   it does not. */
+static int simulate(const ManyanOptions *o) {
+    int status = sim_run(o);
+    if (sim_reporting) sim_progress();
+    if (sim_reporting && !status) sim_summary();
+    return status;
 }
 
 /* ---------------------------------------------------------------- configuration */
@@ -27990,7 +28026,7 @@ static void reset_check(void) {
     Z(keep_going); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(sim_stopped); Z(json_traced); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed);
-    Z(starting); Z(registers); Z(nregisters); Z(checking_posts); Z(sim_traces); Z(props); Z(nprops);
+    Z(starting); Z(registers); Z(nregisters); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
     Z(fp_bytes); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(generated); Z(initials); Z(found);

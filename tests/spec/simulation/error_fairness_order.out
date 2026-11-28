@@ -25,4 +25,6 @@ s = 0
 
 State 8: <Next line 7, col 9 to line 7, col 21 of module error_fairness_order>
 s = 1
+
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 151

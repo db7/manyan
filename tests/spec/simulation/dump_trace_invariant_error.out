@@ -13,7 +13,10 @@ x = 1
 State 3: <Next line 7, col 9 to line 7, col 18 of module dump_trace_invariant_error>
 x = 2
 
+The number of states generated: N
+Simulation using seed N and aril N
 "CounterExample written: trace.tla"
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 76
 --- trace.tla
 ---- MODULE trace ----

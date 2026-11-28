@@ -10,9 +10,12 @@ State 2: <Next line 9, col 9 to line 9, col 14 of module unassigned_postconditio
 /\ x = 2
 /\ y = null
 
+The number of states generated: N
+Simulation using seed N and aril N
 Error: Evaluating postcondition Post at line 10, col 9 to line 10, col 30 of module unassigned_postcondition_continue failed.
 Attempted to apply the operator overridden by the Java method
 public static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),
 but it produced the following error:
 Cannot invoke "tlc2.value.impl.Value.deepNormalize()" because "values[i]" is null
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 75

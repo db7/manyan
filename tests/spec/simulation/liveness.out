@@ -7,4 +7,7 @@ State 1: <Init line 6, col 9 to line 6, col 13 of module liveness>
 x = 0
 
 State 2: Stuttering
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 13

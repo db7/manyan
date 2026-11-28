@@ -10,6 +10,8 @@ x = 1
 State 3: <Next line 8, col 9 to line 8, col 27 of module continue>
 x = 2
 
+The number of states generated: N
+Simulation using seed N and aril N
 Error: Invariant Inv is violated.
 Error: The behavior up to this point is:
 State 1: <Init line 7, col 9 to line 7, col 13 of module continue>
@@ -20,4 +22,10 @@ x = 1
 
 State 3: <Next line 8, col 9 to line 8, col 27 of module continue>
 x = 2
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+The number of states generated: N
+Simulation using seed N and aril N
 exit 0

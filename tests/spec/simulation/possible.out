@@ -4,4 +4,5 @@ Error: The _POSSIBLE predicate Big at line 9, col 8 to line 9, col 14 of module 
 Others may be unwitnessed too; only witnessed predicates appear with a
 non-zero count in the record printed above.
 See https://explain.tlapl.us/possible-conditions for additional details.
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 10

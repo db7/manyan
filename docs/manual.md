@@ -497,6 +497,9 @@ Not supported, by decision, each for the reason given:
   makes them once 2^16 states are found and each time they double. A
   check that never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
+- where an error stops a simulation, Manyan counts the states and
+  behaviors generated up to it. TLC's worker runs on until the error
+  stops it, so its counts are larger, and vary from run to run.
 - the configuration's `_PERIODIC` is evaluated, as TLC does, at a
   simulation's last progress report; TLC evaluates it at its report each
   minute too, which Manyan does not print. `_RL_REWARD` is read only by

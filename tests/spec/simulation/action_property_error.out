@@ -13,4 +13,8 @@ x = 2
 
 State 4: <Next line 8, col 9 to line 8, col 18 of module action_property_error>
 x = 3
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 13

@@ -15,4 +15,6 @@ x = 1
 
 State 3: <Next line 7, col 9 to line 7, col 61 of module next_error>
 x = 2
+
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 255

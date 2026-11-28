@@ -16,7 +16,10 @@ State 3: <Next line 8, col 9 to line 8, col 27 of module alias_after_error>
 /\ y = 2
 /\ p = TRUE
 
+The number of states generated: N
+Simulation using seed N and aril N
 <<"alias", 0>>
 <<"alias", 1>>
 <<"alias", 2>>
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

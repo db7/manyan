@@ -1,5 +1,8 @@
 Finished computing initial states: 1 distinct state generated.
 <<"post", 7>>
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 <<"periodic", 7>>
 Error: Assumption line 11, col 13 to line 11, col 70 of module periodic is false.
+The number of states generated: N
+Simulation using seed N and aril N
 exit 0

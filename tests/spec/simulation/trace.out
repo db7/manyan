@@ -13,4 +13,7 @@ Finished computing initial states: 2 distinct state generated.
 <<"Inv", <<0, 1, 2>>>>
 <<"Next", <<[x |-> 0, _action |-> [name |-> "Init", location |-> [beginLine |-> 7, beginColumn |-> 9, endLine |-> 7, endColumn |-> 21, module |-> "trace"]]], [x |-> 1, _action |-> [name |-> "Next", location |-> [beginLine |-> 8, beginColumn |-> 9, endLine |-> 9, endColumn |-> 21, module |-> "trace"]]], [x |-> 2, _action |-> [name |-> "Next", location |-> [beginLine |-> 8, beginColumn |-> 9, endLine |-> 9, endColumn |-> 21, module |-> "trace"]]]>>>>
 <<"Inv", <<0, 1, 2, 3>>>>
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+The number of states generated: N
+Simulation using seed N and aril N
 exit 0

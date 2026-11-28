@@ -19,4 +19,8 @@ State 2: <I!Next line 9, col 1 to line 9, col 30 of module instance_init_named>
 State 3: <I!Next line 9, col 1 to line 9, col 30 of module instance_init_named>
 /\ u = 3
 /\ w = 2
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

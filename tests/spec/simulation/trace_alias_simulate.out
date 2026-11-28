@@ -20,4 +20,8 @@ State 4: <Next line 8, col 9 to line 8, col 18 of module trace_alias_simulate>
 /\ x = 3
 /\ n = 4
 /\ json = "{\"_action\":{\"name\":\"Next\",\"location\":{\"beginLine\":8,\"beginColumn\":9,\"endLine\":8,\"endColumn\":18,\"module\":\"trace_alias_simulate\"}},\"x\":3}"
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

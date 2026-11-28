@@ -10,4 +10,7 @@ Finished computing initial states: 1 distinct state generated.
 <<"last", 3>>
 <<"last", 3>>
 <<"two", 6, 8>>
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+The number of states generated: N
+Simulation using seed N and aril N
 exit 0

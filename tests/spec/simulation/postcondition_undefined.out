@@ -13,6 +13,8 @@ x = 2
 State 4: <Next line 8, col 9 to line 8, col 27 of module postcondition_undefined>
 x = 3
 
+The number of states generated: N
+Simulation using seed N and aril N
 Error: The post condition Nope specified in the configuration file
 is not defined in the specification.
 exit 151

@@ -13,6 +13,8 @@ v = 2
 State 4: <Next line 8, col 9 to line 8, col 24 of module counter_example>
 v = 3
 
+The number of states generated: N
+Simulation using seed N and aril N
 [ state |->
       {<<1, [v |-> 0]>>, <<2, [v |-> 1]>>, <<3, [v |-> 2]>>, <<4, [v |-> 3]>>},
   action |->
@@ -43,4 +45,5 @@ v = 3
                    endColumn |-> 24,
                    module |-> "counter_example" ] ],
            <<4, [v |-> 3]>> >> } ]
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

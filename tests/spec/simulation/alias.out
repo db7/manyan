@@ -20,4 +20,8 @@ State 4: <Next line 7, col 9 to line 7, col 18 of module alias>
 /\ z = 3
 /\ n = 3
 /\ l = 4
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

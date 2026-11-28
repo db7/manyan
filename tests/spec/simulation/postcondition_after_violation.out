@@ -10,5 +10,8 @@ x = 1
 State 3: <Next line 8, col 9 to line 8, col 27 of module postcondition_after_violation>
 x = 2
 
+The number of states generated: N
+Simulation using seed N and aril N
 Error: Postcondition Post at line 10, col 9 to line 10, col 31 of module postcondition_after_violation is false.
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

@@ -22,4 +22,7 @@ State 6: <Next line 9, col 9 to line 9, col 24 of module simulate_trace_cycle>
 x = 2
 
 State 7: Stuttering
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 13

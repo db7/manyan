@@ -13,4 +13,8 @@ x = 0
 
 State 2: <Action line 8, col 1 to line 8, col 31 of module instance_init_unnamed>
 x = 1
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

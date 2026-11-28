@@ -21,4 +21,8 @@ x = 28
 
 State 7: <Go(2) line 7, col 28 to line 7, col 37 of module empty_exists>
 x = 30
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

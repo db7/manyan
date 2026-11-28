@@ -18,5 +18,8 @@ State 4: <Next line 8, col 9 to line 8, col 39 of module dump_trace_unassigned>
 /\ x = 3
 /\ y = null
 
+The number of states generated: N
+Simulation using seed N and aril N
 Error: Postcondition _TLAPlusCounterExample at line 19, col 5 to line 28, col 75 of module _TLAPlusCounterExample is false.
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 75

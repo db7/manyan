@@ -10,9 +10,12 @@ State 2: <Sw line 8, col 7 to line 8, col 49 of module successor_incomplete>
 /\ a = null
 /\ b = "y"
 
+The number of states generated: N
+Simulation using seed N and aril N
 Error: Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.
 Attempted to apply the operator overridden by the Java method
 public static final tlc2.value.IValue tlc2.module._TLCTrace.ioSerialize(tlc2.value.IValue,tlc2.value.impl.StringValue) throws java.io.IOException,
 but it produced the following error:
 Cannot invoke "tlc2.value.impl.Value.fingerPrint(long)" because "this.values[i]" is null
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 75

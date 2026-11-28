@@ -13,4 +13,8 @@ State 3: <Next line 8, col 9 to line 8, col 22 of module counter_example_lasso_s
 s = 1
 
 Back to state 1: <Next line 8, col 9 to line 8, col 22 of module counter_example_lasso_step>
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 13

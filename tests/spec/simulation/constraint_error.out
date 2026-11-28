@@ -3,4 +3,7 @@ Error: Attempted to access index 2 of tuple
 which is out of bounds.
 While working on the initial state:
 x = 1
+
+The number of states generated: N
+Simulation using seed N and aril N
 exit 255

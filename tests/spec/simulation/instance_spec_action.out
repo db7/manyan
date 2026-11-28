@@ -9,4 +9,8 @@ t = 1
 
 State 3: <Action line 6, col 1 to line 6, col 15 of module instance_spec_action>
 t = 2
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

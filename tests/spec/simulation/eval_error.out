@@ -13,4 +13,8 @@ x = 2
 
 State 3: <Next line 7, col 32 to line 7, col 41 of module eval_error>
 x = 1
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 255

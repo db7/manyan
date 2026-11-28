@@ -36,4 +36,8 @@ State 8: <Flip line 8, col 9 to line 8, col 33 of module invariant>
 State 9: <Up line 7, col 7 to line 7, col 31 of module invariant>
 /\ x = 6
 /\ y = 0
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

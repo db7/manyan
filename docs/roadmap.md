@@ -27,10 +27,10 @@ from TLC.
     limitation). Closing it means keeping a record in the order it was
     built until a field of it is read, as TLC normalizes then. It is
     most of what `fuzz-check` and `fuzz-sim` still report.
-  - Where an error stops a simulation, the number of states generated
-    can differ from TLC's (1 for 2; 10 for 5 with `num=4`). The runners
-    ignore the line, so no test catches it.
-  - `fuzz-check` draws neither `-metadir` nor `-gzip`.
+  - Where an error stops a simulation, TLC's counts of states and
+    behaviors are its worker's: it runs on until the error stops it, so
+    they vary from run to run (151, 141, 142 states). Manyan's are those
+    at the error. The runners keep the lines, but for their numbers.
 - Follow new TLC releases. For each one, re-pin
   the oracle and re-bless the tests that changed.
 - Give TLC's counterexample to a temporal property. Of 1500 random graphs

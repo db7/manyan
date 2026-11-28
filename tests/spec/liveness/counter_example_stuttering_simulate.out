@@ -20,6 +20,8 @@ State 4: <Inc line 8, col 8 to line 8, col 41 of module counter_example_stutteri
 /\ y = "a"
 
 State 5: Stuttering
+The number of states generated: N
+Simulation using seed N and aril N
 [ state |->
       { <<1, [x |-> 0, y |-> "a"]>>,
         <<2, [x |-> 1, y |-> "a"]>>,
@@ -62,4 +64,5 @@ State 5: Stuttering
                    endColumn |-> 0,
                    module |-> "--TLA+ BUILTINS--" ] ],
            <<4, [x |-> 3, y |-> "a"]>> >> } ]
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 13

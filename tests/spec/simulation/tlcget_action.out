@@ -66,4 +66,8 @@ State 3: <Inc(1,"a") line 9, col 14 to line 9, col 90 of module tlcget_action>
         module |-> "tlcget_action" ],
   context |-> [n |-> 1, m |-> "a"],
   parameters |-> <<"n", "m">> ]
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 12

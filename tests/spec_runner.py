@@ -51,8 +51,10 @@ NOISE = re.compile(
     r"The average outdegree|  Estimates of the probability|  because two distinct states|"
     r"  calculated \(optimistic\)|  based on the actual fingerprints|Checking \d+ branches of temporal properties|"
     r"Warning: Please run the Java VM|GuardMalloc\[|Sysctl \(debug\.toggle_address_reuse\)|"
-    r"Progress: \d+ states checked|The number of states generated: |Simulation using seed |"
     r"Linting of module|Trace exploration spec path: )")
+# A simulation's counts and seed, kept but for their numbers: after an
+# error TLC's worker runs on until stopped, and a seed may be random.
+COUNTED = re.compile(r"^(Progress: \d+ states checked|The number of states generated: |Simulation using seed )")
 # TLC's warning that its heap is small depends on the machine.
 LOW_MEMORY = re.compile(
     r"^Warning: Liveness checking will be extremely slow because TLC is running low on memory\.\n"
@@ -217,6 +219,8 @@ def normalize(output, directory):
             continue
         line = re.sub(r" at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.$", ".", line)
         line = re.sub(r"(__Debugger(Module|Expr)__)\d+", r"\1N", line)
+        if COUNTED.match(line):
+            line = re.sub(r"-?\d+", "N", line)
         if line.strip() == "" and (not lines or lines[-1] == ""):
             continue
         lines.append(line.rstrip())

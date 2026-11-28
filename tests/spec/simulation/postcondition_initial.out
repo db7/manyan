@@ -5,4 +5,7 @@ Error: The post condition Nope specified in the configuration file
 is not defined in the specification.
 While working on the initial state:
 x = 0
+
+The number of states generated: N
+Simulation using seed N and aril N
 exit 255

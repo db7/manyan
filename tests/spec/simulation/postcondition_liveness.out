@@ -16,9 +16,12 @@ State 4: <Next line 8, col 9 to line 8, col 27 of module postcondition_liveness>
 x = 3
 
 State 5: Stuttering
+The number of states generated: N
+Simulation using seed N and aril N
 Error: Evaluating postcondition Post at line 10, col 9 to line 10, col 30 of module postcondition_liveness failed.
 Attempted to apply the operator overridden by the Java method
 public static tlc2.value.impl.Value tlc2.module.TLCGetSet.TLCGetEval(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel),
 but it produced the following error:
 TLCGet(distinct) was undefined.
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
 exit 13
