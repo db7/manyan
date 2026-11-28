@@ -11977,15 +11977,19 @@ static FpSlot *fp_table;
 static int fp_size;
 static int fp_cap;            /* the slots the table may grow to, then its states go to the file; 0 for no end */
 static int fp_spilled;        /* the states in the file; the table has the later ones */
+static uint64_t *fp_recent;   /* with a file, the table's states' fingerprints, from the first not in it: no record is read */
 static FpEntry *fp_file;      /* mapped */
 static uint64_t *fp_firsts;   /* each block's first fingerprint */
 static char *fp_paths[2];     /* the file and the next, in turn */
 static int fp_gen;            /* the files written, as workers forked before do not see them */
 
+/* The fingerprint of a state in the table. */
+static inline uint64_t table_fp(int s) { return fp_recent ? fp_recent[s - fp_spilled] : state_fp(s); }
+
 static int fp_find(uint64_t fp) {
     if (!fp_size) return -1;
     for (int j = (int)(fp & (uint64_t)(fp_size - 1)); fp_table[j].state; j = (j + 1) & (fp_size - 1))
-        if (fp_table[j].state >> 30 == fp >> 62 && state_fp(FP_INDEX(fp_table[j].state)) == fp) return FP_INDEX(fp_table[j].state);
+        if (fp_table[j].state >> 30 == fp >> 62 && table_fp(FP_INDEX(fp_table[j].state)) == fp) return FP_INDEX(fp_table[j].state);
     if (!fp_spilled || fp < fp_firsts[0]) return -1;
     int lo = 0, hi = (fp_spilled + FP_BLOCK - 1) / FP_BLOCK;   /* the last block that starts at or before fp */
     while (hi - lo > 1) {
@@ -12035,7 +12039,7 @@ static void *mapped(size_t bytes) {
    A checkpoint is written there too. */
 static const char *metadir;   /* -metadir; else checkpoints go to TLC's states */
 static char *run_path;
-static char *run_files[6];
+static char *run_files[8];
 static int nrun_files;
 
 static const char *run_dir(void) {
@@ -12046,14 +12050,17 @@ static const char *run_dir(void) {
     char name[32];
     clock_gettime(CLOCK_REALTIME, &t);
     strftime(name, sizeof name, "%y-%m-%d-%H-%M-%S", localtime_r(&t.tv_sec, &tm));
-    char *path = xmalloc(strlen(base) + sizeof name + 8);
-    sprintf(path, "%s/%s.%03ld", base, name, t.tv_nsec / 1000000);
-    if ((mkdir(base, 0777) && errno != EEXIST) || mkdir(path, 0777)) {
-        fprintf(stderr, "manyan: cannot make %s\n", path);
-        xfree(path);
-        stop(MANYAN_ERROR);
+    char *path = xmalloc(strlen(base) + sizeof name + 24);
+    strcpy(path, base);
+    int again = !mkdir(base, 0777) || errno == EEXIST;
+    for (long ms = t.tv_nsec / 1000000; again; ms++) {   /* one started as another did: the next millisecond's */
+        sprintf(path, "%s/%s.%03ld", base, name, ms);
+        if (!mkdir(path, 0777)) return run_path = path;
+        again = errno == EEXIST;
     }
-    return run_path = path;
+    fprintf(stderr, "manyan: cannot make %s\n", path);
+    xfree(path);
+    stop(MANYAN_ERROR);
 }
 
 /* The path of a file of the run, removed with it. */
@@ -12122,7 +12129,7 @@ static char *fp_region;       /* shared memory the tables are taken from, in tur
 static size_t fp_region_used, fp_region_size;
 
 static int fp_slot_cmp(const void *a, const void *b) {
-    uint64_t x = state_fp(FP_INDEX(((const FpSlot *)a)->state)), y = state_fp(FP_INDEX(((const FpSlot *)b)->state));
+    uint64_t x = table_fp(FP_INDEX(((const FpSlot *)a)->state)), y = table_fp(FP_INDEX(((const FpSlot *)b)->state));
     return (x > y) - (x < y);
 }
 
@@ -12135,7 +12142,7 @@ static void fp_spill(void) {
     FpEntry *old = fp_file, *e = map_file(fp_paths[++fp_gen & 1], sizeof *e * (size_t)total);
     fp_firsts = xrealloc(fp_firsts, sizeof *fp_firsts * (size_t)((total + FP_BLOCK - 1) / FP_BLOCK));
     for (int i = 0, j = 0, k = 0; k < total; k++) {
-        uint64_t fp = j < n ? state_fp(FP_INDEX(fp_table[j].state)) : 0;
+        uint64_t fp = j < n ? table_fp(FP_INDEX(fp_table[j].state)) : 0;
         e[k] = i < fp_spilled && (j == n || old[i].fp < fp) ? old[i++] : (FpEntry){fp, (uint64_t)FP_INDEX(fp_table[j++].state)};
         if (k % FP_BLOCK == 0) fp_firsts[k / FP_BLOCK] = e[k].fp;
     }
@@ -12169,12 +12176,14 @@ static void fp_insert(int idx) {
             fp_mapped = table != NULL;
             if (!table) table = xcalloc((size_t)size, sizeof(FpSlot));
         }
-        for (int i = 0; i < fp_size; i++) if (fp_table[i].state) fp_put(table, size, state_fp(FP_INDEX(fp_table[i].state)), FP_INDEX(fp_table[i].state));
+        for (int i = 0; i < fp_size; i++) if (fp_table[i].state) fp_put(table, size, table_fp(FP_INDEX(fp_table[i].state)), FP_INDEX(fp_table[i].state));
         if (was_mapped) unmap(fp_table);
         else if (!fp_region) xfree(fp_table);
         fp_table = table;
         fp_size = size;
     }
+    if (fp_cap && !fp_recent) fp_recent = nworkers > 1 ? shared(sizeof *fp_recent << 29) : mapped(sizeof *fp_recent << 29);
+    if (fp_recent) fp_recent[idx - fp_spilled] = state_fp(idx);
     fp_put(fp_table, fp_size, state_fp(idx), idx);
 }
 
@@ -12480,6 +12489,21 @@ static uint64_t fingerprint(Value **st) {
 static int states_mapped;  /* the records are mapped once, as many as the search can hold */
 static int store_mapped;   /* and so is the store */
 
+/* Room for state s's steps: as many as there may be states, mapped once
+   from a file with -metadir. */
+static void edges_cover(int s) {
+    if (s < capedges) return;
+    if (!state_edges && (state_edges = backed("state_edges", sizeof(Edges) << 29))) {
+        capedges = 1 << 29;
+        return;
+    }
+    int n = capedges ? capedges : 1024;
+    while (n <= s) n *= 2;
+    state_edges = xrealloc(state_edges, sizeof(Edges) * (size_t)n);
+    memset(state_edges + capedges, 0, sizeof(Edges) * (size_t)(n - capedges));
+    capedges = n;
+}
+
 /* A new state, encoded at off in the store. */
 static int add_record(size_t off, uint64_t fp, int parent, int action, int depth) {
     if (nstates == capstates) {
@@ -12492,12 +12516,7 @@ static int add_record(size_t off, uint64_t fp, int parent, int action, int depth
         if (nlevels == caplevels) level_at = xrealloc(level_at, sizeof(int) * (size_t)(caplevels = caplevels ? 2 * caplevels : 64));
         level_at[nlevels++] = nstates;
     }
-    if (ntemporal_props && nstates == capedges) {
-        int n = capedges ? capedges * 2 : 1024;
-        state_edges = xrealloc(state_edges, sizeof(Edges) * (size_t)n);
-        memset(state_edges + capedges, 0, sizeof(Edges) * (size_t)(n - capedges));
-        capedges = n;
-    }
+    if (ntemporal_props) edges_cover(nstates);
     fp_insert(nstates);
     return nstates++;
 }
@@ -13360,16 +13379,16 @@ static int check_actions(Check *list, int n, Value **from, Value **to) {
 
 /* An edge of the state graph, kept for liveness checking: target and action. */
 /* The states' steps, each state's in turn as it is expanded, in memory
-   mapped once and taken as it is touched: the last state's grow in place,
-   another's move to the end. Where nothing is mapped, each state's are
-   allocated. */
+   mapped once and taken as it is touched, from a file with -metadir: the
+   last state's grow in place, another's move to the end. Where nothing is
+   mapped, each state's are allocated. */
 static int *edge_pool;
 static size_t edge_pool_used, edge_pool_size;
 
 static void edges_room(Edges *r) {
     if (!edge_pool_size) {
         edge_pool_size = WIDE ? (size_t)1 << 32 : 1;   /* ints: 2^31 steps */
-        if (!(edge_pool = mapped(sizeof(int) * edge_pool_size))) edge_pool_size = 1;
+        if (!(edge_pool = region("edges", sizeof(int) * edge_pool_size, 0))) edge_pool_size = 1;
     }
     if (!edge_pool) {
         r->capedges = r->capedges ? r->capedges * 2 : 4;
@@ -14933,8 +14952,7 @@ static int recover(void) {
     if (nislots != h.nislots) checkpoint_bad(path, "its values do not fit");
     checkpoint_read(f, islots, sizeof(ISlot) * h.nislots, path);
     if (ntemporal_props) {
-        state_edges = xrealloc(state_edges, sizeof(Edges) * (size_t)(capedges = nstates + 1));
-        memset(state_edges, 0, sizeof(Edges) * (size_t)capedges);
+        edges_cover(nstates);
         for (int i = 0; i < nstates; i++) {
             int n, step[2];
             checkpoint_read(f, &n, sizeof n, path);
@@ -27981,7 +27999,7 @@ static void reset_check(void) {
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_seen); Z(actions); Z(nactions); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
-    Z(nstates); Z(capstates); Z(store); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_file); Z(fp_firsts); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
+    Z(nstates); Z(capstates); Z(store); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_file); Z(fp_firsts); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits);
@@ -28124,7 +28142,8 @@ static int check_model(const ManyanOptions *o) {
 #if WIDE && !defined(__CYGWIN__)
     if (metadir) {
         double bytes = o->fpmem > 1 ? o->fpmem : (o->fpmem ? o->fpmem : 0.25) * (double)memory_size();
-        for (fp_cap = 1 << 16; fp_cap < 1 << 30 && sizeof(FpSlot) * 2.0 * fp_cap <= bytes; fp_cap *= 2) {}
+        /* a slot, and a fingerprint for every other */
+        for (fp_cap = 1 << 16; fp_cap < 1 << 30 && 2.0 * fp_cap * (sizeof(FpSlot) + sizeof(uint64_t) / 2) <= bytes; fp_cap *= 2) {}
     }
 #endif
     checkpoint_minutes = o->checkpoint, checkpoint_gzip = o->gzip, recover_from = o->recover;

@@ -61,29 +61,30 @@ from TLC.
   pre-commit hook or in CI.
 - Large models should fit in less memory per state, and state spaces
   larger than RAM should check at disk speed. `-metadir` (after 0.18.0)
-  maps the store of states and their records from files, and keeps the
-  fingerprint set as TLC's `DiskFPSet` does: the latest states in a
-  table of `-fpmem`'s share of the memory, the older ones in a sorted
-  file, one block read for a lookup the table misses. In a Linux
-  container without swap, PaxosCommit (1.32M states, 149 MB in memory)
-  is killed under 100 MB without `-metadir`; with it, it checks under
-  100 MB in 55 s, as fast as without a cap, under 50 MB in 273 s (506 s
-  before the fingerprint file) and under 30 MB in 1585 s (killed after
-  46 minutes before). What stays in memory, or is read at random:
-  - A lookup in the table reads the state's record, at random among the
-    latest states': the table holds each state's index, not its
-    fingerprint.
+  maps the store of states, their records and the steps liveness checks
+  from files, and keeps the fingerprint set as TLC's `DiskFPSet` does:
+  the latest states and their fingerprints in `-fpmem`'s share of the
+  memory, the older ones in a sorted file, one block read for a lookup
+  the table misses. In a Linux container without swap, PaxosCommit
+  (1.32M states, 149 MB in memory) is killed under 100 MB without
+  `-metadir`; with it, it checks under 100 MB in 55 s, as fast as
+  without a cap, under 50 MB in 180 s (506 s before the fingerprint
+  file) and under 30 MB in 984 s (killed after 46 minutes before).
+  What stays in memory:
+  - The check of a temporal property: of 810K states, a check of
+    `[]<>P` under fairness takes 300 MB more than the safety check's
+    33 MB, and is killed under 200 MB with `-metadir` or without: the
+    steps, now in files, are some 40 MB of it. The rest is per state: its decoded value, the product with the tableau, its
+    successors' fingerprints and atoms, and the cache of atoms. TLC's
+    `DiskGraph` keeps the product in files, with an in-memory table
+    from fingerprint to file offset. This is the next step.
   - Every state found is kept, encoded, for traces and liveness. TLC
     keeps only the states still to expand (`DiskStateQueue`), and for a
     trace a file of each state's fingerprint and predecessor
     (`TLCTrace`), from which it computes the states again.
-  - A state's steps for liveness (`state_edges`) are in memory. TLC's
-    `DiskGraph` keeps them in files, with an in-memory table from
-    fingerprint to file offset.
   - Up to 2^29 states: the fingerprint set's slots are 30 bits.
   - Each spill rewrites the whole file, as TLC's does, so a table far
     smaller than the states costs time quadratic in them.
-  The next step is the steps for liveness.
 - Checking should scale with cores, liveness checking included.
 - Before any speedup is kept, `docs/benchmark.md` must show it and show no
   regression elsewhere.
