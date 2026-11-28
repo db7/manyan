@@ -1,3 +1,43 @@
+2026-11-29 0.19.0:
+
+TLC's files and the options that keep them: Manyan writes, reads and
+names its run's files as TLC's do, and keeps the states found there.
+
+- `-dump FILE` (the states, as a trace prints them) and `-dump dot FILE`
+  as TLC writes them: in its order, with stuttering steps, `-view` and
+  `-difftrace` labels, the `ALIAS`, a failed state's steps, and the graph
+  closed when there is no initial state
+- `-dumpTrace tla FILE`, beside `json`; each format once, in the order
+  given, after the `-postCondition`s, as TLC; it loads Integers, as TLC's
+- `-metadir DIR`: the run's directory, named as TLC names it. The states
+  found, their records and the steps liveness checks are mapped from
+  files there, and the fingerprint set keeps its latest states in
+  memory and the older ones in a sorted file, as TLC's `DiskFPSet`;
+  `-fpmem` (ignored before) sets its share of the memory, of a Linux
+  container's limit too. In a container without swap, PaxosCommit (1.32M
+  states, 149 MB in memory) checks under 50 MB in 180 s and under 30 MB
+  in 984 s, and is killed under 100 MB without `-metadir`. A temporal
+  property's check stays in memory ([roadmap](docs/roadmap.md))
+- `-checkpoint N`, `-recover DIR` and `-gzip`: a check goes on from a
+  checkpoint, temporal properties' steps too, with any number of workers
+- `ManyanOptions` gains `dump_text`, `dump_traces`, `metadir`, `fpmem`,
+  `checkpoint`, `recover` and `gzip`, which move the fields after them;
+  the Python binding follows. `postconditions` (`-postCondition`) are
+  checked before the configuration's, as TLC's
+- simulation: TLC's closing report (its progress line with the behaviors'
+  lengths, the states generated and the seed) where TLC prints it;
+  postconditions after an error and an unassigned successor; an
+  instance's initial predicate named as TLC names it
+- fixed: `-view` prints a VIEW's tuple as TLC; an instance's `LAMBDA`
+  substituted for an action; `-fmt` keeps the arguments of an operator
+  written as a name; `TLCGet("spec")`'s fields; concurrent runs in one
+  `-metadir` or `states` no longer collide on the run's directory
+- fuzzing: `fuzz-check` draws `-noGenerateSpecTE`, `-metadir` and
+  `-gzip`; the runners keep a simulation's closing lines, but for their
+  numbers, which after an error are TLC's worker's race
+- the Python package checks TLA+ only: its temporal compiler moved to
+  soasme/temporal-typing
+
 2026-11-26 0.18.0:
 
 A hardening release: the fixes for what a red-team pass and

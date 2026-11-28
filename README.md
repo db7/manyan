@@ -56,7 +56,7 @@ Try it out:
 
 ```sh
 $ manyan examples/DieHard
-manyan version 0.18.0
+manyan version 0.19.0
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant NotSolved is violated.
 Error: The behavior up to this point is:
@@ -107,16 +107,16 @@ report as TLC with one worker.
 
 | spec | distinct states | TLC | Manyan | speedup | TLC (8) | Manyan (8) | speedup |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| closure | 65536 | 2.18 | 0.49 | 4.5x | 0.94 | 0.11 | 8.4x |
-| counters | 823543 | 3.51 | 0.68 | 5.2x | 2.71 | 0.19 | 14.6x |
-| liveness | 38880 | 4.29 | 0.14 | 30.1x | 2.91 | 0.07 | 40.2x |
-| log | 31501 | 0.66 | 0.05 | 12.6x | 0.58 | 0.02 | 26.7x |
-| mutex | 11365 | 0.47 | 0.03 | 15.3x | 0.43 | 0.02 | 24.5x |
-| partition | 21147 | 0.92 | 0.18 | 5.2x | 0.71 | 0.06 | 12.8x |
-| queue | 183680 | 0.96 | 0.16 | 5.8x | 0.87 | 0.06 | 15.0x |
-| recursion | 78125 | 1.21 | 0.23 | 5.3x | 0.83 | 0.06 | 13.7x |
-| refinement | 30618 | 0.64 | 0.07 | 9.1x | 0.54 | 0.02 | 22.2x |
-| symmetry | 21123 | 1.21 | 0.18 | 6.7x | 0.68 | 0.05 | 13.8x |
+| closure | 65536 | 2.19 | 0.48 | 4.6x | 0.97 | 0.11 | 8.8x |
+| counters | 823543 | 3.49 | 0.68 | 5.1x | 2.73 | 0.19 | 14.4x |
+| liveness | 38880 | 4.33 | 0.15 | 29.0x | 2.98 | 0.07 | 40.1x |
+| log | 31501 | 0.66 | 0.05 | 12.6x | 0.58 | 0.02 | 25.3x |
+| mutex | 11365 | 0.48 | 0.03 | 16.2x | 0.43 | 0.02 | 24.9x |
+| partition | 21147 | 0.92 | 0.17 | 5.3x | 0.66 | 0.05 | 12.2x |
+| queue | 183680 | 0.97 | 0.16 | 6.0x | 0.84 | 0.06 | 14.1x |
+| recursion | 78125 | 1.22 | 0.23 | 5.4x | 0.84 | 0.07 | 12.6x |
+| refinement | 30618 | 0.64 | 0.07 | 9.1x | 0.55 | 0.02 | 22.5x |
+| symmetry | 21123 | 1.23 | 0.19 | 6.6x | 0.72 | 0.05 | 14.0x |
 
 `make bench` reproduces these numbers in [docs/benchmark.md](docs/benchmark.md);
 [docs/optimizations.md](docs/optimizations.md) records how they were reached.
@@ -142,7 +142,9 @@ report as TLC with one worker.
   the states), `-inv`, `-invlevel`, `-postCondition` and `-dumpTrace` (json
   or tla).
 - Larger models and long runs: `-metadir` keeps the states found in files
-  the system pages out as memory fills; `-checkpoint` writes the search
+  the system pages out as memory fills, and the fingerprint set, past
+  `-fpmem`, in a sorted file, as TLC's; a temporal property's check stays
+  in memory. `-checkpoint` writes the search
   every so many minutes, and `-recover` goes on from it (`-gzip`
   compresses it).
 - TLC's error messages and exit statuses for evaluation errors, parse
