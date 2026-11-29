@@ -1,0 +1,298 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Property was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 1
+
+State 3: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 2
+
+State 4: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 3
+
+State 5: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 4
+
+State 6: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 5
+
+State 7: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 6
+
+State 8: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 7
+
+State 9: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 8
+
+State 10: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 9
+
+State 11: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 10
+
+State 12: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 11
+
+State 13: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 12
+
+State 14: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 13
+
+State 15: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 14
+
+State 16: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 15
+
+State 17: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 16
+
+State 18: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 17
+
+State 19: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 18
+
+State 20: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 19
+
+State 21: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 20
+
+State 22: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 21
+
+State 23: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 22
+
+State 24: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 23
+
+State 25: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 24
+
+State 26: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 25
+
+State 27: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 26
+
+State 28: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 27
+
+State 29: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 28
+
+State 30: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 29
+
+State 31: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 30
+
+State 32: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 31
+
+State 33: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 32
+
+State 34: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 33
+
+State 35: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 34
+
+State 36: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 35
+
+State 37: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 36
+
+State 38: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 37
+
+State 39: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 38
+
+State 40: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 39
+
+State 41: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 40
+
+State 42: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 41
+
+State 43: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 42
+
+State 44: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 43
+
+State 45: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 44
+
+State 46: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 45
+
+State 47: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 46
+
+State 48: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 47
+
+State 49: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 48
+
+State 50: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 49
+
+State 51: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 50
+
+State 52: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 51
+
+State 53: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 52
+
+State 54: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 53
+
+State 55: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 54
+
+State 56: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 55
+
+State 57: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 56
+
+State 58: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 57
+
+State 59: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 58
+
+State 60: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 59
+
+State 61: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 60
+
+State 62: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 61
+
+State 63: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 62
+
+State 64: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 63
+
+State 65: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 64
+
+State 66: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 65
+
+State 67: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 66
+
+State 68: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 67
+
+State 69: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 68
+
+State 70: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 69
+
+State 71: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 70
+
+State 72: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 71
+
+State 73: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 72
+
+State 74: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 73
+
+State 75: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 74
+
+State 76: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 75
+
+State 77: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 76
+
+State 78: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 77
+
+State 79: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 78
+
+State 80: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 79
+
+State 81: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 80
+
+State 82: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 81
+
+State 83: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 82
+
+State 84: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 83
+
+State 85: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 84
+
+State 86: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 85
+
+State 87: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 86
+
+State 88: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 87
+
+State 89: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 88
+
+State 90: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 89
+
+State 91: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 90
+
+State 92: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 91
+
+State 93: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 92
+
+State 94: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 93
+
+State 95: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 94
+
+State 96: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+x = 95
+
+Back to state 1: <Next line 8, col 9 to line 8, col 25 of module scc_resize>
+
+97 states generated, 96 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 96.
+exit 13

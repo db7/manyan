@@ -1,0 +1,12 @@
+Finished computing initial states: 2 distinct states generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+pc = 0
+
+State 2: <A line 7, col 6 to line 7, col 22 of module lazy_except_initial>
+pc = 2
+
+3 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 12
