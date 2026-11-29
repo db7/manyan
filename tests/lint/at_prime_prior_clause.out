@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 5, col 39 to line 5, col 40 of module at_prime_prior_clause
+Level error in applying operator ':
+The level of argument 1 exceeds the maximum level allowed by the operator.

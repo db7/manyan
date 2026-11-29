@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 6, col 24 to line 6, col 25 of module at_prime_level
+Level error in applying operator ':
+The level of argument 1 exceeds the maximum level allowed by the operator.

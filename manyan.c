@@ -1062,7 +1062,7 @@ struct Env {
     Inst *ctx_inst;
     Env *next;
     unsigned char perm;   /* allocated in the permanent arena */
-    unsigned char stateful;   /* v was read from the current state */
+    unsigned short stateful;   /* v was read from a state: 1 + the shifts to it */
     unsigned char pure;   /* evaluating e can have no effect: 1 yes, 2 no, 0 unknown (arg_pure) */
 };
 
@@ -2286,7 +2286,9 @@ enum { SEL_LL = -1, SEL_GG = -2, SEL_COLON = -3, SEL_AT = -4, SEL_NULL = -5 };
 /* lab(x, y) :: e names e, with the bound identifiers x and y, for selectors. */
 typedef struct { int name; int n; int *names; Expr **at; Def **defs; int line, col; } Label;   /* line, col: where it starts; at: each name's */
 
-typedef struct { int n; Expr **keys; int *fields; int line, col; } Path;  /* an EXCEPT path: fields[i] >= 0 for .f; line and col of its ! */
+/* An EXCEPT path: fields[i] >= 0 for .f; line and col of its !; at what @
+   stands for in its value, the function before it applied along it. */
+typedef struct { int n; Expr **keys; int *fields; int line, col; Expr *at; } Path;
 
 struct Expr {
     short kind;
@@ -2316,6 +2318,7 @@ struct Expr {
     int pos, end, ppos, pend; /* byte offsets in source (for -fmt) */
     Value *value;         /* X_SETENUM of literals of one kind, or a fixed product: its value, once computed */
     Inst *inst;           /* K_INSTCALL from the root module through instances without parameters: its chain */
+    Expr *fcn;            /* X_AT: the function its EXCEPT clause updates, of whose level it is */
 };
 
 enum { D_OP, D_FCN, D_CONST, D_VAR, D_BOUND, D_PARAM, D_INST, D_RECURSIVE, D_THM };   /* D_THM: a theorem's or assumption's name */
@@ -3352,14 +3355,15 @@ static Expr *parse_primary(void) {
                 return e;
             }
             /* As SANY, { a, b \in and { <<...>> \in begin a filter, of one
-               name or a tuple of names. */
-            int k = 0, names = 1, depth = 0;
+               name or a tuple of names; a tuple with @ in it is no binding. */
+            int k = 0, names = 1, depth = 0, at = 0;
             if (is_op(peek(), "<<")) {
                 for (k = 1; peek_at(k)->kind != T_EOF && (depth || !is_op(peek_at(k), ">>")); k++) {
                     depth += is_op(peek_at(k), "<<") - is_op(peek_at(k), ">>");
+                    at |= is_op(peek_at(k), "@");
                     if (!(k % 2 ? is_name(peek_at(k)) : is_op(peek_at(k), ","))) names = 0;
                 }
-                if (is_op(peek_at(k + 1), "\\in") && (!names || k % 2)) syntax_error("expected an identifier");
+                if (is_op(peek_at(k + 1), "\\in") && !at && (!names || k % 2)) syntax_error("expected an identifier");
             } else {
                 while (is_name(peek_at(k)) && is_op(peek_at(k + 1), ",")) k += 2;
                 if (k && is_name(peek_at(k)) && is_op(peek_at(k + 1), "\\in")) syntax_error("expected :");
@@ -5874,7 +5878,7 @@ static void resolve_arg(Expr *a, Scope *sc, int want, int idx, const char *op_na
 static Def *open_defs[64];
 static int nopen_defs;
 
-static int in_except_rhs;   /* depth of EXCEPT value expressions where @ is defined */
+static Expr *except_fcn;   /* in an EXCEPT value, the function @ applies */
 
 /* A labeled expression with its label, as SANY locates it. */
 static Expr *label_span(Expr *e) {
@@ -5919,7 +5923,7 @@ static void resolve_expr(Expr *e, Scope *sc) {
         Expr *at = label_span(e);
         if (!in_def_body) semantic_error(at, "Label not in definition or proof step.");
         if (in_def_body == 2) semantic_error(at, "Label not allowed within scope of declaration in nested ASSUME/PROVE.");
-        if (in_except_rhs) semantic_error(at, "Labels inside EXCEPT clauses are not yet implemented.");
+        if (except_fcn) semantic_error(at, "Labels inside EXCEPT clauses are not yet implemented.");
         label_bounds = NULL;
         labeled = 1;
     }
@@ -5950,12 +5954,44 @@ static void resolve_expr(Expr *e, Scope *sc) {
     l->defs = defs;
 }
 
+/* The function clause i of EXCEPT e updates: its base with the clauses before. */
+static Expr *except_fcn_of(Expr *e, int i) {
+    if (!i) return e->args[0];
+    Expr *f = NEW(Expr);
+    *f = *e;
+    f->n = i + 1;
+    return f;
+}
+
+/* f[d], what @ stands for in the value of [f EXCEPT ![d] = ...] at path p. */
+static Expr *except_at(Expr *f, Path *p, Expr *e) {
+    for (int k = 0; k < p->n; k++) {
+        Expr *a = NEW(Expr);
+        *a = (Expr){.mod = e->mod, .l1 = e->l1, .c1 = e->c1, .l2 = e->l2, .c2 = e->c2, .field = -1};
+        if (p->fields[k] >= 0) {
+            a->kind = X_DOT;
+            a->op = p->fields[k];
+            a->n = 1;
+            a->args = NEWN(Expr *, 1);
+        } else {
+            a->kind = X_APPLY;
+            a->n = 2;
+            a->args = NEWN(Expr *, 2);
+            a->args[1] = p->keys[k];
+        }
+        a->args[0] = f;
+        f = a;
+    }
+    return f;
+}
+
 static void resolve_expr_body(Expr *e, Scope *sc) {
     switch (e->kind) {
     case X_NUM: case X_BOOL:
         return;
     case X_AT:
-        if (!in_except_rhs && !in_proof_expr) semantic_error(e, "@ used where its meaning is not defined.");
+        if (!except_fcn && !in_proof_expr) semantic_error(e, "@ used where its meaning is not defined.");
+        e->fcn = except_fcn;
         return;
     case X_STR:
         e->num = intern_n(e->text, e->len);
@@ -6073,9 +6109,11 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
         resolve_expr(e->args[0], sc);
         for (int i = 0; i < e->n - 1; i++) {
             resolve_args(e->paths[i].keys, e->paths[i].n, sc);
-            in_except_rhs++;
+            Expr *outer = except_fcn;
+            except_fcn = except_fcn_of(e, i);
+            e->paths[i].at = except_at(except_fcn, &e->paths[i], e);
             resolve_expr(e->args[i + 1], sc);
-            in_except_rhs--;
+            except_fcn = outer;
         }
         return;
     case X_APPLY:
@@ -7152,6 +7190,7 @@ static int expr_level(Expr *e) {
         return l;
     case X_LAMBDA: return expr_level(e->def->body);
     case X_OPREF: return e->def ? def_level(e->def) : 0;
+    case X_AT: return e->fcn ? expr_level(e->fcn) : 0;
     default: return l;
     }
 }
@@ -7430,11 +7469,15 @@ static Env *mk_arg(Def *d, Expr *e, Ctx c, Env *next) {
     return mk_thunk(d, e, c, next);
 }
 
+/* Whether b's value holds where it is read: it read no state, or read
+   the state shifted to as many times as it is now (unprimed, for one). */
+static int holds(Env *b) { return b->v && !(b->stateful && shifted >= b->stateful); }
+
 /* The value of a binding, evaluated once where that is safe: a value read
    from no state at all, or from the current state by a binding that lives
    no longer than one state's expansion, as the scratch arena does. */
 static Value *force(Env *b) {
-    if (b->v && !(shifted && b->stateful)) return b->v;
+    if (holds(b)) return b->v;
     unsigned long reads = state_reads, moving = moving_reads;
     Ctx c = {b->ctx_env, b->ctx_inst};
     Arena *saved = keeping(b->perm);
@@ -7892,7 +7935,10 @@ static Value *except_update(Value *f, Path *p, int i, Expr *val, Ctx c, Expr *wh
     } else {
         Value *saved = at_value;
         at_value = old;
-        nv = eval(val, (Ctx){mk_binding(&at_def, old, c.env), c.inst});
+        Env *at = mk_thunk(&at_def, p->at, c, c.env);   /* forced again where primed */
+        at->v = old;
+        at->stateful = (unsigned short)(shifted + 1);
+        nv = eval(val, (Ctx){at, c.inst});
         at_value = saved;
     }
     return fcn_update(f, k, key, nv);
@@ -8584,7 +8630,7 @@ EVAL(ev_boolean) { UNUSED_C; (void)e; return boolean_set; }
 EVAL(ev_stringset) { UNUSED_C; (void)e; return mk_lazy(L_STRING); }
 EVAL(ev_at) {
     Env *b = env_find(c.env, &at_def);
-    if (b) return b->v;
+    if (b) return force(b);
     if (!at_value) fail_at(e, "@ used outside an EXCEPT.");
     return at_value;
 }
@@ -11607,7 +11653,7 @@ static int arg_pure(Expr *e, Env *env) {
     if (e->kind == K_BOUND || (e->kind == K_CALL && e->def->local == 2 && !e->def->nparams)) {   /* a LET definition's too */
         Env *b = env_find(env, e->def);
         if (!b) return 0;
-        if (b->v && !(shifted && b->stateful)) return 1;
+        if (holds(b)) return 1;
         if (!b->pure) b->pure = b->e && arg_pure(b->e, b->ctx_env) ? 1 : 2;
         return b->pure == 1;
     }
@@ -11697,7 +11743,7 @@ static Value *memo_call(Def *d, Expr *e, Ctx c) {
     for (int i = 0; i < e->n; i++) {
         Expr *x = e->args[i];
         Env *b = x->kind == K_BOUND ? env_find(c.env, x->def) : NULL;
-        a[i] = b && b->v && !(shifted && b->stateful) ? b->v : x->kind == X_NUM || x->kind == X_STR || x->kind == X_BOOL ? eval(x, c) : NULL;
+        a[i] = b && holds(b) ? b->v : x->kind == X_NUM || x->kind == X_STR || x->kind == X_BOOL ? eval(x, c) : NULL;
         if (a[i] && a[i]->kind > V_MODEL) {   /* not kept: after enough such calls, none is */
             if (++d->unkept == 64) d->memo = 2;
             return call_def(d, e->args, e->n, c, e);
@@ -28052,7 +28098,7 @@ static void reset_check(void) {
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(breakpoint);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(sym_cinit_name); Z(modules);
     Z(nmodules); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
-    Z(warnings); Z(nwarnings); Z(open_defs); Z(nopen_defs); Z(in_except_rhs); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
+    Z(warnings); Z(nwarnings); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning);

@@ -533,6 +533,12 @@ check them either. `RandomElement`, `RandomSubset` and
 and constants when model checking. A temporal property's counterexample
 whose cycle comes back into the state it starts in goes back to it;
 TLC prints it stuttering there, a behavior fairness may rule out.
+In `[f EXCEPT ![d] = e]`, `@'` is `(f[d])'`, which TLC takes as `@` in
+the current state; and a function TLC keeps lazy, updated by `EXCEPT`
+and applied in an initial predicate, an action, `ENABLED` or a temporal
+property, has the value the update gives, where TLC applies its body
+([tlaplus#1521](https://github.com/tlaplus/tlaplus/issues/1521),
+[#1515](https://github.com/tlaplus/tlaplus/issues/1515)).
 SANY reads `{y \in E}`, with no colon, with all of `E` as the right side
 of `\in`, unchecked for precedence: `{y \in S /\ P}` is `{y \in (S /\
 P)}` to TLC, and `{y \in S = T}` parses. Manyan follows TLA⁺'s
