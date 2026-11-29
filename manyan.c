@@ -22138,7 +22138,7 @@ static int sym_plain(Expr *e, SCtx sc) {
     if (in->level) return 0;
     for (int i = 0; i < in->n; i++) {
         Def *d = in->defs[i];
-        if (d == &at_mark) { if (!sym_at || !sv_known(sym_at)) return 0; }
+        if (d == &at_mark) { if (!sym_at || !sv_known(sym_at) || sym_shifted) return 0; }   /* @' is f[d] primed */
         else if (d->kind == D_CONST) {   /* an instance's, substituted */
             Ctx c = sc.c;
             Expr *x = sc.c.inst ? substitute(d, &c) : NULL;
@@ -22550,7 +22550,9 @@ static SVal *sym_except_path(SVal *f, Path *p, int k, Expr *val, SCtx sc) {
     else {
         SVal *saved = sym_at;
         sym_at = old;
-        nv = sym(val, sc, P_BOTH);
+        SCtx at = sc;
+        at.s = senv_bind(&at_def, old, p->at, sc, sc.s);   /* forced again where primed */
+        nv = sym(val, at, P_BOTH);
         sym_at = saved;
     }
     return sv_update(f, key, nv);
@@ -22725,9 +22727,12 @@ static SVal *sym_parts(Expr *e, SCtx sc, int pol) {
         r = sym(e->args[0], sc, P_BOTH);
         for (int i = 0; i < e->n - 1; i++) r = sym_except_path(r, &e->paths[i], 0, e->args[i + 1], sc);
         return r;
-    case X_AT:
+    case X_AT: {
+        SEnv *b = senv_find(sc.s, &at_def);
+        if (b) return senv_force(b);
         if (!sym_at) fail_at(e, "@ outside an EXCEPT.");
         return sym_at;
+    }
     case X_FILTER: case X_MAP: {
         SVal **sets = NEWN(SVal *, e->nb);
         int64_t n = bindings_count(e->bounds, e->nb, sc, sets);
