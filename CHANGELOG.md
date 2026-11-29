@@ -1,4 +1,7 @@
-Unreleased:
+2026-11-29 0.20.1:
+
+TLC's -messagesAsErrors and -DTLA-Library, and properties through
+operator arguments, as TLC expands them.
 
 - `-messagesAsErrors CODES`, as TLC's (#42): the warnings of these TLC
   and SANY codes are errors, as TLC reports them; `ManyanOptions`
