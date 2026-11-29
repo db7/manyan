@@ -1,0 +1,13 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The second argument of SubSeq must be in the domain of its first argument:
+<<"S">>
+, but instead it is
+0
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = TRUE
+/\ y = TRUE
+
+1 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 255

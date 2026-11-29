@@ -1,0 +1,42 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Action property PropNeg is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ iteration = 0
+/\ right = {}
+/\ left = {M0, M1, M2, M3}
+/\ count = 0
+
+State 2: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm1_i_pos_p_neg_v>
+/\ iteration = 0
+/\ right = {M0}
+/\ left = {M1, M2, M3}
+/\ count = 1
+
+State 3: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm1_i_pos_p_neg_v>
+/\ iteration = 0
+/\ right = {M0, M1}
+/\ left = {M2, M3}
+/\ count = 2
+
+State 4: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm1_i_pos_p_neg_v>
+/\ iteration = 0
+/\ right = {M0, M1, M2}
+/\ left = {M3}
+/\ count = 3
+
+State 5: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm1_i_pos_p_neg_v>
+/\ iteration = 0
+/\ right = {M0, M1, M2, M3}
+/\ left = {}
+/\ count = 4
+
+State 6: <Iteration line 58, col 5 to line 63, col 22 of module symmetry_symm1_i_pos_p_neg_v>
+/\ iteration = 1
+/\ right = {}
+/\ left = {M0, M1, M2, M3}
+/\ count = 4
+
+12 states generated, 6 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 6.
+exit 13

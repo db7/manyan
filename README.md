@@ -185,7 +185,8 @@ Java (they download tla2tools 1.8.0 and Apalache 0.63.0 themselves):
 - `tests/spec`: over 800 models, each with TLC's output and exit status.
   `make test-spec-oracle` runs TLC on every one of them as well, so a test
   can't drift from what TLC does. `tests/spec/tlc` holds models imported
-  from TLC's own test suite.
+  from TLC's own test suite, `tests/spec/validation` models ported from
+  tlaplus/ValidationTestSuite.
 - `make test` runs the suite with one worker and with four;
   `make sanitize` runs it under UndefinedBehaviorSanitizer (with Guard
   Malloc on macOS, AddressSanitizer elsewhere).

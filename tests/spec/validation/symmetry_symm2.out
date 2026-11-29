@@ -1,0 +1,96 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ iteration = 0
+/\ right = {}
+/\ left = {M0, M1, M2, M3}
+/\ count = 0
+
+State 2: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 0
+/\ right = {M0}
+/\ left = {M1, M2, M3}
+/\ count = 1
+
+State 3: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 0
+/\ right = {M0, M1}
+/\ left = {M2, M3}
+/\ count = 2
+
+State 4: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 0
+/\ right = {M0, M1, M2}
+/\ left = {M3}
+/\ count = 3
+
+State 5: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 0
+/\ right = {M0, M1, M2, M3}
+/\ left = {}
+/\ count = 4
+
+State 6: <Iteration line 58, col 5 to line 63, col 22 of module symmetry_symm2>
+/\ iteration = 1
+/\ right = {}
+/\ left = {M0, M1, M2, M3}
+/\ count = 4
+
+State 7: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 1
+/\ right = {M0}
+/\ left = {M1, M2, M3}
+/\ count = 5
+
+State 8: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 1
+/\ right = {M0, M1}
+/\ left = {M2, M3}
+/\ count = 6
+
+State 9: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 1
+/\ right = {M0, M1, M2}
+/\ left = {M3}
+/\ count = 7
+
+State 10: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 1
+/\ right = {M0, M1, M2, M3}
+/\ left = {}
+/\ count = 8
+
+State 11: <Iteration line 58, col 5 to line 63, col 22 of module symmetry_symm2>
+/\ iteration = 2
+/\ right = {}
+/\ left = {M0, M1, M2, M3}
+/\ count = 8
+
+State 12: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 2
+/\ right = {M0}
+/\ left = {M1, M2, M3}
+/\ count = 9
+
+State 13: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 2
+/\ right = {M0, M1}
+/\ left = {M2, M3}
+/\ count = 10
+
+State 14: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 2
+/\ right = {M0, M1, M2}
+/\ left = {M3}
+/\ count = 11
+
+State 15: <Send line 51, col 9 to line 55, col 26 of module symmetry_symm2>
+/\ iteration = 2
+/\ right = {M0, M1, M2, M3}
+/\ left = {}
+/\ count = 12
+
+57 states generated, 27 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 15.
+exit 11

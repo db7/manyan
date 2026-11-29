@@ -425,7 +425,10 @@ typing input error, then the exit status.
 A test in `tests/spec` is `NAME.tla`: a module, then its configuration
 after the line that ends the module. `NAME.out` is TLC's normalized
 output and exit status. `tests/spec/tlc` holds models imported from TLC's
-own test suite.
+own test suite. `tests/spec/validation` is ported from
+tlaplus/ValidationTestSuite by `tests/validation_port.py`: the models
+that reach code the rest of `tests/spec` does not, and one for each of
+its features.
 
 `make fuzz` swaps, drops or repeats one to three tokens of a random test's
 model (most mutants still parse) and runs the sanitizer build on it, half
