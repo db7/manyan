@@ -427,6 +427,8 @@ to non-existing fields of the value at` and the location of `f`; the first
 warning of a run adds `(Use the -nowarning option to disable this
 warning.)`, and a warning already printed is not printed again.
 `-nowarning` turns off TLC's warnings: these two, not SANY's.
+`-messagesAsErrors 2144` makes the warning an error, raised where the
+EXCEPT is evaluated (§11.3).
 
 ### 6.7 Records
 

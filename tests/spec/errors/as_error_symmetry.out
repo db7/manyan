@@ -1,0 +1,2 @@
+Error: The set S has been defined to be a symmetry set but contains less than two elements.
+exit 255

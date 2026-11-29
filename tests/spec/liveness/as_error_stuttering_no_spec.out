@@ -1,0 +1,24 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Prop was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 8, col 9 to line 8, col 27 of module as_error_stuttering_no_spec>
+x = 1
+
+State 3: <Next line 8, col 9 to line 8, col 27 of module as_error_stuttering_no_spec>
+x = 2
+
+State 4: <Next line 8, col 9 to line 8, col 27 of module as_error_stuttering_no_spec>
+x = 3
+
+State 5: Stuttering
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: The stuttering counterexample above may be caused by the absence of a behavior specification (SPECIFICATION). Only INIT and NEXT have been provided, so TLC permits infinite stuttering. To rule out such counterexamples, use SPECIFICATION Spec, with Spec asserting a suitable fairness constraint (compare Chapter 8, page 87ff of Specifying Systems at https://lamport.azurewebsites.net/tla/book.html).
+exit 1

@@ -1,0 +1,3 @@
+Error: The subscript of the next-state relation specified by the specification
+does not seem to contain the state variable y
+exit 255

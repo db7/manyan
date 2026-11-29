@@ -271,20 +271,26 @@ static void buf_add(Buf *b, const char *s, size_t n) {
 
 static void buf_puts(Buf *b, const char *s) { buf_add(b, s, strlen(s)); }
 
-static void buf_printf(Buf *b, const char *fmt, ...) {
+static void buf_vprintf(Buf *b, const char *fmt, va_list ap) {
     char small[256];
+    va_list again;
+    va_copy(again, ap);
+    int n = vsnprintf(small, sizeof small, fmt, ap);
+    if (n >= 0 && n < (int)sizeof small) buf_add(b, small, (size_t)n);
+    else if (n >= 0) {
+        char *big = xmalloc((size_t)n + 1);
+        vsnprintf(big, (size_t)n + 1, fmt, again);
+        buf_add(b, big, (size_t)n);
+        xfree(big);
+    }
+    va_end(again);
+}
+
+static void buf_printf(Buf *b, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    int n = vsnprintf(small, sizeof small, fmt, ap);
+    buf_vprintf(b, fmt, ap);
     va_end(ap);
-    if (n < 0) return;
-    if (n < (int)sizeof small) { buf_add(b, small, (size_t)n); return; }
-    char *big = xmalloc((size_t)n + 1);
-    va_start(ap, fmt);
-    vsnprintf(big, (size_t)n + 1, fmt, ap);
-    va_end(ap);
-    buf_add(b, big, (size_t)n);
-    xfree(big);
 }
 
 static char *buf_take(Buf *b) {
@@ -4831,6 +4837,23 @@ static void loc_line(Buf *b, Expr *e) {
 static Module *file_module(Module *m);
 static int print_warnings(Module *m);
 static void file_loc_text(Buf *b, Expr *e);
+static int as_error(int code);
+static Buf raised_warnings;
+static int nraised;
+
+/* SANY's warning of code in the module of file: an error where
+   -messagesAsErrors makes it one. */
+static void sany_warning(Module *file, int code, const char *fmt, ...) {
+    int raised = as_error(code);
+    Buf *b = raised ? &raised_warnings : &file->warnings;
+    if (raised) buf_puts(b, "Warning treated as error: ");
+    va_list ap;
+    va_start(ap, fmt);
+    buf_vprintf(b, fmt, ap);
+    va_end(ap);
+    if (raised) buf_puts(b, "\n"), nraised++;   /* as SANY logs an error */
+    file->nwarnings++;
+}
 
 /* SANY's semantic errors: n of them, each at where[i]. */
 static _Noreturn void semantic_errors(int n, Expr **where, char (*msg)[1024]) {
@@ -4932,14 +4955,12 @@ static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
         for (int i = 0; i < c.n; i++) {
             Def *x = c.a[i].def;
             if (!x || c.a[i].local || !defined_in(target, x) || x->kind == D_CONST || x->kind == D_VAR) continue;
-            buf_printf(&file->warnings, "%s\n\nMultiple declarations or definitions for symbol %s!%s.  \nThis duplicates the one at %s.\n\n\n",
-                       h.s, S(d->name), c.a[i].name, t.s);
-            file->nwarnings++;
+            sany_warning(file, 4801, "%s\n\nMultiple declarations or definitions for symbol %s!%s.  \nThis duplicates the one at %s.\n\n\n",
+                         h.s, S(d->name), c.a[i].name, t.s);
         }
         xfree(c.a);
-        buf_printf(&file->warnings, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
-                   h.s, S(d->name), t.s);
-        file->nwarnings++;
+        sany_warning(file, 4801, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
+                     h.s, S(d->name), t.s);
     } else if (!defined) {
         semantic_error(&here, "Multiply-defined symbol '%s': this definition or declaration conflicts \nwith the one at %s.", S(d->name), t.s);
     }
@@ -5029,7 +5050,8 @@ static void check_outer(Module *m, Def *d) {
 }
 
 /* SANY's warnings so far, all of them printed as each file's module is
-   processed. */
+   processed; after them those -messagesAsErrors makes errors, which fail
+   the parse once every module is processed. */
 static Buf warnings;
 static int nwarnings;
 
@@ -5038,7 +5060,7 @@ static int print_warnings(Module *m) {
     buf_add(&warnings, m->warnings.s ? m->warnings.s : "", m->warnings.n);
     nwarnings += m->nwarnings;
     m->nwarnings = 0, m->warnings.n = 0;
-    if (nwarnings) printf("*** Warnings: %d\n\n%s", nwarnings, warnings.s);
+    if (nwarnings) printf("*** Warnings: %d\n\n%s%s", nwarnings, warnings.s ? warnings.s : "", raised_warnings.s ? raised_warnings.s : "");
     return nwarnings;
 }
 
@@ -5062,9 +5084,8 @@ static int inherited_conflict(Module *m, Def *d, Def *instance) {
         file_loc_text(&here, &a);
         file_loc_text(&there, &b);
         Module *file = file_module(m);
-        buf_printf(&file->warnings, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
-                   here.s, S(d->name), there.s);
-        file->nwarnings++;
+        sany_warning(file, 4801, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
+                     here.s, S(d->name), there.s);
         xfree(here.s);
         xfree(there.s);
         return 1;
@@ -5091,13 +5112,12 @@ static int inherited_conflict(Module *m, Def *d, Def *instance) {
     }
     Module *file = file_module(m);
     if (instance)
-        buf_printf(&file->warnings, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
-                   here.s, S(d->name), there.s);
+        sany_warning(file, 4801, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
+                     here.s, S(d->name), there.s);
     else
-        buf_printf(&file->warnings, "%s\n\nWarning: the %s of '%s' conflicts with \nits %s at %s.\n\n\n",
-                   here.s, d_decl ? "declaration" : "definition", S(d->name),
-                   o_decl ? "declaration" : "definition", there.s);
-    file->nwarnings++;
+        sany_warning(file, 4800, "%s\n\nWarning: the %s of '%s' conflicts with \nits %s at %s.\n\n\n",
+                     here.s, d_decl ? "declaration" : "definition", S(d->name),
+                     o_decl ? "declaration" : "definition", there.s);
     xfree(here.s);
     xfree(there.s);
     return 1;
@@ -6235,9 +6255,8 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
             if (sany_kind(old) != D_OP || def_arity(old) != def_arity(y->def))
                 semantic_error(e, "Multiply-defined symbol '%s': this definition or declaration conflicts \nwith the one at %s.", S(y->name), there.s);
             Module *file = file_module(cur_module);
-            buf_printf(&file->warnings, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
-                       here.s, S(y->name), there.s);
-            file->nwarnings++;
+            sany_warning(file, 4801, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
+                         here.s, S(y->name), there.s);
             xfree(here.s);
             xfree(there.s);
         }
@@ -6463,6 +6482,7 @@ static void lint_records(Module *m) {
                     if (!strcmp(n, builtins[i])) buf_printf(&there, "In module --TLA+ BUILTINS--");
                 if (!there.s) continue;
             }
+            if (as_error(4802)) buf_puts(&lint, "Warning treated as error: ");   /* each lint is of this code */
             buf_printf(&lint, "line %d, col %d to line %d, col %d of module %s\n\n"
                        "The field name \"%s\" in the record constructor is identical to the existing definition or declaration\n"
                        "named %s, located at %s.\n"
@@ -6470,6 +6490,7 @@ static void lint_records(Module *m) {
                        "In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.\n"
                        "Therefore, DOMAIN [%s |-> ...] = {\"%s\"} holds true.\n\n\n",
                        field->line, field->col, field->line, field->col + (int)strlen(n) - 1, S(m->name), n, n, there.s, n, n, n);
+            if (as_error(4802)) buf_puts(&lint, "\n"), nraised++;
             xfree(there.s);
         }
     }
@@ -7890,10 +7911,54 @@ static int te_spec;      /* TLC sets up a trace exploration spec: not with -cont
 static int json_traced;  /* -dumpTrace json: TLC reads its _JsonTrace, which names "actions" */
 static const char *first_trace;   /* the first -dumpTrace's format, whose postcondition TLC checks first */
 
-/* Prints one of TLC's warnings; as TLC, the first of a run says how to
-   turn them off. */
+/* The codes TLC and SANY know: TLC's EC constants and SANY's ErrorCode
+   values, as ranges, as of TLC 40a7882. */
+static const int known_codes[][2] = {
+    {-123456, -123456}, {-1, 0}, {1000, 1003}, {1005, 1005}, {1101, 1102}, {2000, 2001}, {2100, 2149},
+    {2154, 2274}, {2279, 2287}, {2300, 2301}, {2400, 2405}, {2501, 2502}, {2772, 2780}, {3000, 3002},
+    {3100, 3114}, {4000, 4005}, {4200, 4206}, {4220, 4224}, {4240, 4247}, {4260, 4262}, {4270, 4275},
+    {4290, 4294}, {4310, 4315}, {4330, 4337}, {4350, 4357}, {4800, 4805}, {5001, 5007}, {7000, 7010},
+    {20000, 20000}};
+static int *as_errors, nas_errors;   /* -messagesAsErrors' codes */
+
+/* Reads -messagesAsErrors' comma-separated codes, as TLC: each an integer
+   TLC or SANY knows, spaces around it. Returns whether they are such. */
+static int read_as_errors(const char *codes) {
+    for (const char *c = codes; ; c++) {
+        char *end;
+        errno = 0;
+        long code = strtol(c, &end, 10);
+        while (*end == ' ' || *end == '\t') end++;
+        int known = 0;
+        for (size_t i = 0; i < sizeof known_codes / sizeof *known_codes; i++)
+            known |= code >= known_codes[i][0] && code <= known_codes[i][1];
+        if (end == c || errno || (*end && *end != ',') || !known) {
+            fprintf(stderr, "manyan: -messagesAsErrors takes TLC's or SANY's message codes, not %s\n", codes);
+            return 0;
+        }
+        as_errors = xrealloc(as_errors, sizeof(int) * (size_t)(nas_errors + 1));
+        as_errors[nas_errors++] = (int)code;
+        if (!*(c = end)) return 1;
+    }
+}
+
+/* Whether the warning of code is an error, as -messagesAsErrors makes it. */
+static int as_error(int code) {
+    for (int i = 0; i < nas_errors; i++) if (as_errors[i] == code) return 1;
+    return 0;
+}
+
+/* Whether the warning of code is to be found: printed, or an error. */
+static int warns(int code) { return !nowarning || as_error(code); }
+
+/* Prints TLC's warning of code; as TLC, the first of a run says how to
+   turn them off. A warning made an error stops TLC as it starts. */
 static int warned;
-static void warning(const char *text) {
+static void warning(int code, const char *text) {
+    if (as_error(code)) {
+        printf("Error: %s\n", text);
+        stop(MANYAN_ERROR);
+    }
     if (nowarning) return;
     printf("Warning: %s\n", text);
     if (!warned++) printf("(Use the -nowarning option to disable this warning.)\n");
@@ -7905,7 +7970,7 @@ static int nexcept_seen;
 /* TLC's warning that an EXCEPT names a key outside the domain, each
    message once: the first, with the -nowarning line, is another. */
 static void warn_except(Expr *e) {
-    if (nowarning) return;
+    if (!warns(2144)) return;
     if (in_worker) worker_cannot();   /* the search prints in order */
     Buf b = {0};
     buf_puts(&b, warned ? "+" : "-");
@@ -7915,7 +7980,8 @@ static void warn_except(Expr *e) {
         if (!strcmp(except_seen[i], b.s)) { xfree(b.s); return; }
     except_seen = xrealloc(except_seen, sizeof(char *) * (size_t)(nexcept_seen + 1));
     except_seen[nexcept_seen++] = b.s;
-    warning(b.s + 1);
+    if (as_error(2144)) fail("%s", b.s + 1);   /* raised as it evaluates */
+    warning(2144, b.s + 1);
 }
 
 static Def at_def;   /* lexical binding key for @ in EXCEPT */
@@ -16476,13 +16542,13 @@ static void use_specification(Expr *spec) {
             Expr *sub = in_instance(call, sq->args[1]);
             char *in = xcalloc((size_t)nvars + 1, 1);
             subscript_vars(sub, NULL, NULL, NULL, 0, in, 0, 0);
-            if (!nowarning) {
+            if (warns(2140)) {
                 for (int v = 0; v < nvars; v++)
                     if (!in[v]) {
                         char text[256];
                         snprintf(text, sizeof text, "The subscript of the next-state relation specified by the specification\n"
                                  "does not seem to contain the state variable %s", S(vars[v]->name));
-                        warning(text);
+                        warning(2140, text);
                     }
             }
             /* [N]_v allows any step that keeps v: one that misses a variable
@@ -16981,7 +17047,7 @@ static void warn_symmetry_sets(Expr *body, Value *g) {
         Buf b = {0};
         buf_printf(&b, "The set%s %s %s been defined to be a symmetry set but contain%s less than two elements.",
                    n > 1 ? "s" : "", names.s, n > 1 ? "have" : "has", n > 1 ? "" : "s");
-        warning(b.s);
+        warning(2300, b.s);
         xfree(b.s);
     }
     xfree(names.s);
@@ -17003,7 +17069,7 @@ static int config_check(Expr *e, const char *what) {
             buf_printf(&b, "The invariant %s is a constant-level formula (i.e., it contains no variables, primes, or temporal operators) and evaluates to TRUE. "
                        "To assert constant-level formulas in your spec, use ASSUME ConstInv. If you optionally want to give the assumption a name, write ASSUME YourAssumption == ConstInv instead. "
                        "See https://explain.tlapl.us/assumptions-and-invariants for additional details.", S(e->def->name));
-            warning(b.s);
+            warning(2149, b.s);
             xfree(b.s);
         }
         return 0;
@@ -17227,7 +17293,7 @@ static int setup_model(void) {
                            "applying the \"always\" temporal operator ([]) to the state-level formula %s changes it "
                            "into a temporal formula, asserting that %s holds in all states of every behavior. "
                            "See https://explain.tlapl.us/invariants-and-properties for additional details.", p, p, p, p, p);
-                warning(b.s);
+                warning(2255, b.s);
                 xfree(b.s);
             }
             if (symbolic_mode) add_check(&temporal_props, &ntemporal_props, e->def, e, root_ctx, it->name);   /* the whole formula, on a lasso */
@@ -17261,7 +17327,7 @@ static int setup_model(void) {
                     printf("The symmetry values must be function records.\n");
                     stop(MANYAN_ERROR);
                 }
-            if (!nowarning) warn_symmetry_sets(root_sym(it->name)->def->body, g);
+            if (warns(2300)) warn_symmetry_sets(root_sym(it->name)->def->body, g);
             Value *s = permutation_group(g);
             symmetry = s->u.set.elems;
             nsymmetry = s->n;
@@ -18913,10 +18979,21 @@ static int pem_conditions(Pem *p);
 /* TLC's warning after a counterexample that ends stuttering, that the
    behavior specification may lack fairness: where the error model that
    found it, or else the negation, has cycle conditions. */
+/* TLC raises a warning of the counterexample it printed, made an error, as
+   an exception its liveness checker does not catch. */
+static void stuttering_warning(int code, const char *text) {
+    if (as_error(code)) {
+        print_exception("java.lang.RuntimeException", ": ");
+        printf("%s\n", text);
+        stop(MANYAN_ERROR_SYSTEM);
+    }
+    warning(code, text);
+}
+
 static void warn_stuttering(void) {
     if (simulating || !(shown_pem ? pem_conditions(shown_pem) : tf_conditions(live_negated))) return;
     if (!spec_def) {
-        warning("The stuttering counterexample above may be caused by the absence of a behavior specification "
+        stuttering_warning(2257, "The stuttering counterexample above may be caused by the absence of a behavior specification "
                 "(SPECIFICATION). Only INIT and NEXT have been provided, so TLC permits infinite stuttering. "
                 "To rule out such counterexamples, use SPECIFICATION Spec, with Spec asserting a suitable fairness "
                 "constraint (compare Chapter 8, page 87ff of Specifying Systems at "
@@ -18934,7 +19011,7 @@ static void warn_stuttering(void) {
                "in the behavior specification %s defined at %s. To rule out such counterexamples, conjoin a "
                "suitable fairness constraint to %s (compare Chapter 8, page 87ff of Specifying Systems at "
                "https://lamport.azurewebsites.net/tla/book.html).", name, at.s, name);
-    warning(b.s);
+    stuttering_warning(2259, b.s);
     xfree(at.s);
     xfree(b.s);
 }
@@ -28103,10 +28180,10 @@ static void reset_check(void) {
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(breakpoint);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(sym_cinit_name); Z(modules);
     Z(nmodules); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
-    Z(warnings); Z(nwarnings); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
+    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
-    Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning);
+    Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(nas_errors);
     Z(keep_going); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(sim_stopped); Z(json_traced); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed);
@@ -28211,6 +28288,7 @@ static int check_model(const ManyanOptions *o) {
         return MANYAN_ERROR;
     }
     fp_init(o->fp);
+    if (o->messages_as_errors && !read_as_errors(o->messages_as_errors)) return MANYAN_ERROR;
     printf("manyan version %s\n", MANYAN_VERSION);
     stack_limit = o->stack > 0 ? o->stack : 0;
     symbolic_mode = o->symbolic;
@@ -28323,6 +28401,10 @@ static int check_model(const ManyanOptions *o) {
     finish_module(root);
     resolve_module(root);
     if (lint.n) printf("%s", lint.s);
+    if (nraised) {   /* SANY's warnings made errors, by -messagesAsErrors */
+        printf("Error: Parsing or semantic analysis failed.\n");
+        return MANYAN_ERROR_PARSE;
+    }
     if (o->lint) return MANYAN_OK;
     if (o->typecheck) return typecheck(root);
     int ninvs = 0, *invs = NULL;
@@ -28366,9 +28448,9 @@ static int check_model(const ManyanOptions *o) {
         sim_traces_max = o->traces ? o->traces : -1;
         sim_depth = o->depth ? o->depth : 100;
     }
-    if (!o->simulate && !nowarning && ntemporal_props) {   /* as TLC's checker starts, before the assumptions */
+    if (!o->simulate && warns(2279) && ntemporal_props) {   /* as TLC's checker starts, before the assumptions */
         if (nsymmetry)
-            warning("Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss "
+            warning(2279, "Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss "
                     "violations of the stated liveness properties. Please check liveness without symmetry defined.");
     }
     int status = symbolic_mode ? 0 : check_temporal_forms(o->simulate);   /* TLC's tableau, built as its checker starts */
@@ -28641,6 +28723,7 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(argv[i], "-recover") && i + 1 < argc) o.recover = argv[++i];
         else if (!strcmp(argv[i], "-gzip")) o.gzip = 1;
+        else if (!strcmp(argv[i], "-messagesAsErrors") && i + 1 < argc) o.messages_as_errors = argv[++i];
         else if (!strcmp(argv[i], "-cleanup")) {}
         else if (argv[i][0] == '-') { fprintf(stderr, "manyan: unknown option %s\n", argv[i]); return MANYAN_ERROR; }
         else o.spec = argv[i];

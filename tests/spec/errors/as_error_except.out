@@ -1,0 +1,14 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: The EXCEPT was applied to non-existing fields of the value at
+line 7, col 15 to line 7, col 15 of module as_error_except
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = [a |-> 1]
+
+1 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

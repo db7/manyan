@@ -1,3 +1,9 @@
+Unreleased:
+
+- `-messagesAsErrors CODES`, as TLC's (#42): the warnings of these TLC
+  and SANY codes are errors, as TLC reports them; `ManyanOptions`
+  gains `messages_as_errors`, after `gzip`
+
 2026-11-29 0.20.0:
 
 The oracle is TLC 1.8.0 at 40a7882, and `@` is what TLA⁺ says it is.

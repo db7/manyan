@@ -10,6 +10,7 @@
 /* Exit statuses, as TLC reports them (docs/standards/tla2.md, 11.3). */
 enum {
     MANYAN_OK = 0,
+    MANYAN_ERROR_SYSTEM = 1,
     MANYAN_VIOLATION_ASSUMPTION = 10,
     MANYAN_VIOLATION_DEADLOCK = 11,
     MANYAN_VIOLATION_SAFETY = 12,
@@ -79,6 +80,7 @@ typedef struct {
     double checkpoint;    /* minutes between checkpoints of the search, in the run's directory, of metadir or else states; 0 for none (-checkpoint) */
     const char *recover;  /* a run's directory, to go on from its checkpoint, or NULL (-recover) */
     int gzip;             /* checkpoints are compressed by gzip (-gzip) */
+    const char *messages_as_errors;  /* TLC's and SANY's message codes, comma-separated, whose warnings are errors, or NULL (-messagesAsErrors) */
     ManyanResult *result;  /* filled in with what the check found, or NULL */
 } ManyanOptions;
 
