@@ -8567,9 +8567,9 @@ typedef struct { Expr *e; int step; Value **vals; } Witness;
 static Witness *witnesses;
 static int nwitnesses;
 
-/* The values symbolic checking chose for each call of Apalache's Gen, as
-   it replays a behavior: a call's in step 0 (Init) or N (the Nth step),
-   in the order they were made. */
+/* The values symbolic checking chose for each call of Apalache's Gen, and
+   for each CHOOSE, as it replays a behavior: a call's in step 0 (Init) or
+   N (the Nth step), in the order they were made. */
 typedef struct { Expr *e; int step, used; Value *v; } GenValue;
 static GenValue *gen_values;
 static int ngen_values, gen_step;
@@ -8659,6 +8659,10 @@ static __attribute__((noinline)) Value *ev_choose(Expr *e, Ctx c) {
         }
         if (expected_bool(eval(e->args[0], (Ctx){env, c.inst}), e)) return x;
     }
+    GenValue *any = NULL;   /* Apalache's: some element, the one symbolic checking chose, in this step if it chose one */
+    for (int i = 0; i < ngen_values; i++)
+        if (gen_values[i].e == e && (!any || gen_values[i].step == gen_step)) any = &gen_values[i];
+    if (any) return any->v;
     fail_at(e, "Attempted to compute the value of an expression of form\nCHOOSE x \\in S: P, but no element of S satisfied P.");
 }
 
@@ -22113,7 +22117,7 @@ static SVal **sym_next;    /* the next state as far as assigned */
 static int sym_shifted;    /* sym_cur is not the outer state: under ' */
 static int sym_init;       /* an initial predicate: assigning unprimed variables */
 static int sym_gen_step;   /* what makes the values of Gen: 0 Init, N the Nth step, -1 another */
-static struct { Expr *e; int step; SVal *v; } *sym_gens;   /* those values, for the evaluator to replay */
+static struct { Expr *e; int step; SVal *v; } *sym_gens;   /* those values and CHOOSE's, for the evaluator to replay */
 static int nsym_gens;
 static SVal *sym_at;       /* @ in an EXCEPT */
 static Def **sym_consts;   /* the constants -cinit chooses */
@@ -22604,7 +22608,8 @@ static SVal *sym_quant(Expr *e, SCtx sc, int pol) {
 }
 
 /* CHOOSE x \in S : P, deterministically picking the least element (in TLC's
-   order for integers/booleans, first enumerated otherwise) that satisfies P. */
+   order for integers/booleans, first enumerated otherwise) that satisfies P;
+   if none does, some element, as Apalache's, which the evaluator replays. */
 static SVal *sym_choose(Expr *e, SCtx sc) {
     Bound *b = &e->bounds[0];
     if (!b->set) fail_at(e, "Symbolic checking cannot handle an unbounded CHOOSE.");
@@ -22630,7 +22635,12 @@ static SVal *sym_choose(Expr *e, SCtx sc) {
         best = sv_ite(take, x, best);
         has = g_or(has, h);
     }
-    return best ? best : sv_undef();
+    int g;
+    if (!best) best = sv_pick(s, &g);
+    if (best->kind == SV_UNDEF) return best;
+    sym_gens = xrealloc(sym_gens, sizeof *sym_gens * (size_t)(nsym_gens + 1));
+    sym_gens[nsym_gens].e = e, sym_gens[nsym_gens].step = sym_gen_step, sym_gens[nsym_gens++].v = best;
+    return best;
 }
 
 static SVal *sym_set_op(Expr *e, SVal *a, SVal *b) {
@@ -22992,8 +23002,29 @@ static SVal *seq_select(SVal *s, Expr *test, SCtx sc, Expr *call) {
     return seq_make(nv, ng, m);
 }
 
+/* BagOfAll(F, b): for each F(e) of an e in b, the copies of those that
+   give it, at the first of them. */
+static SVal *bag_of_all(Expr *op, SVal *b, SCtx sc, Expr *call) {
+    if (b->kind == SV_UNDEF) return b;
+    b = sv_open(b);
+    if (b->kind != SV_FCN) fail_at(call, "Symbolic checking found BagOfAll of %s.", class_name(sv_class(b)));
+    SVal **ys = NEWN(SVal *, b->n + 1), *r = sv_fcn(b->n, 0);
+    for (int i = 0; i < b->n; i++) ys[i] = sym_apply_op(op, sc, &b->u.fcn.keys[i], 1, call);
+    for (int i = 0; i < b->n; i++) {
+        int g = b->u.fcn.guards[i], *copies = bv_const(0);
+        for (int j = 0; j < b->n; j++) {
+            int same = g_and(b->u.fcn.guards[j], sv_eq(ys[j], ys[i]));
+            if (j < i) g = g_and(g, same ^ 1);
+            copies = bv_add(copies, sv_word(sv_ite(same, b->u.fcn.vals[j], sv_int_const(0)), call));
+        }
+        fcn_add(r, ys[i], sv_bits(SV_INT, copies), g);
+    }
+    return r;
+}
+
 static SVal *sym_native(Def *d, Expr **args, int n, SCtx sc, Expr *call) {
     if (d->native == n_selectseq) return seq_select(sym(args[0], sc, P_BOTH), args[1], sc, call);
+    if (d->native == n_bagofall) return bag_of_all(args[0], sym(args[1], sc, P_BOTH), sc, call);
     if (d->lazy || n > 3 || sym_impure(d->native)) fail_at(call, "Symbolic checking does not support %s.", S(d->name));
     SVal *a[3];
     Value *vals[3];
@@ -23426,7 +23457,8 @@ static void act(Expr *e, SCtx sc, Branch in, Branches *out) {
 
 /* Which variables e assigns, as Apalache finds its assignments: by the
    syntax alone, with operators inlined, refusing a disjunct, or an arm of
-   IF or CASE, that assigns other variables than its siblings. What it
+   IF or CASE, that assigns other variables than its siblings, and an
+   UNCHANGED, which is an assignment, of a variable assigned. What it
    cannot follow, an instance's variables or a LAMBDA, leaves the rule
    unchecked. asg_env holds the arguments of the operators being inlined. */
 static int asg_unknown, asg_depth;
@@ -23478,8 +23510,11 @@ static void asg_target(Expr *lhs, char *done) {
 static void asg_unchanged(Expr *x, char *done) {
     x = asg_resolve(x);
     if (x->kind == X_TUPLE) for (int i = 0; i < x->n; i++) asg_unchanged(x->args[i], done);
-    else if (x->kind == K_DECL) asg_target(&(Expr){.kind = K_PRIME, .n = 1, .args = &x}, done);
-    else asg_unknown = 1;
+    else if (x->kind == K_DECL) {   /* x' := x, as Apalache reads it */
+        if (x->def->kind == D_VAR && x->def->var_index >= 0 && done[x->def->var_index])
+            fail_at(x, "Manual assignment is spurious, %s is already assigned!", S(x->def->name));
+        asg_target(&(Expr){.kind = K_PRIME, .n = 1, .args = &x}, done);
+    } else asg_unknown = 1;
 }
 
 /* The variables of want, all if NULL, that done does not assign; NULL if none. */
@@ -24118,7 +24153,9 @@ static int symbolic(void) {
             sym_cur = st[depth], sym_next = NULL;
             views[depth] = sym(view_expr, (SCtx){root_ctx, NULL}, P_BOTH);
         }
-        for (int i = 0; i < ninvariants && bad < 0; i++) {
+        for (int k = 0; k < 2 * ninvariants && bad < 0; k++) {
+            int i = k % ninvariants;   /* as Apalache, those of the step to the state first */
+            if ((k < ninvariants) != (expr_level(invariants[i].expr) == 2)) continue;
             from = nsym_enableds;
             violated = sym_violated(i, st, depth);
             while (bad < 0 && sat_solve(&violated, 1)) {
@@ -26784,11 +26821,13 @@ static int repeat_count(Expr *e) {
 
 static int mono_repeat;   /* what mono_walk found: a Repeat of no literal count */
 static int mono_fcnsets;  /* or { [S -> T] : x \in U }, a set of sets of functions Apalache would expand */
+static int mono_string;   /* or STRING, which Apalache's rewriter has no rule for */
 static Expr *mono_walk(Expr *e, Def ***seen, int *nseen) {
     if (!e) return NULL;
     if (mono_open(e)) return e;
     if (e->kind == K_CALL && e->n == 3 && apalache_op(e->def, "Repeat") && e->mod != e->def->mod && !repeat_count(e->args[1])) { mono_repeat = 1; return e; }
     if (e->kind == X_MAP && e->args[0]->kind == X_FCNSET && !lib_module(e->mod)) { mono_fcnsets = 1; return e; }
+    if (e->kind == K_STRINGSET && !lib_module(e->mod)) { mono_string = 1; return e; }
     Expr *bad = e->def ? mono_def(e->def, seen, nseen) : NULL;
     for (int i = 0; !bad && i < e->n; i++) bad = mono_walk(e->args[i], seen, nseen);
     for (int i = 0; !bad && i < e->nb; i++) {
@@ -26806,7 +26845,8 @@ static Expr *mono_walk(Expr *e, Def ***seen, int *nseen) {
 }
 
 /* A LET definition in e named as a constant or variable of the root
-   module: Apalache, flattening the modules, refuses the two. */
+   module: Apalache, flattening the modules, refuses the two. Its
+   standard modules are its own, so a clash in Manyan's is none. */
 static Def *let_clash(Expr *e) {
     if (!e) return NULL;
     Def *bad = NULL;
@@ -26917,7 +26957,7 @@ static int sym_types(void) {
         status = MANYAN_ERROR;
     }
     for (int i = 0; !status && i < root->nsyms; i++) {
-        Def *d = root->syms[i].def, *bad = d->kind == D_OP ? let_clash(d->body) : NULL;
+        Def *d = root->syms[i].def, *bad = d->kind == D_OP && !(d->mod && d->mod->standard) ? let_clash(d->body) : NULL;
         if (!bad) continue;
         printf("Error: The specification is malformed: Found two different declarations with the same name [%s]: [%s %s] and [%s == ...].\n",
                S(bad->name), root_sym(bad->name)->def->kind == D_VAR ? "VARIABLE" : "CONSTANT", S(bad->name), S(bad->name));
@@ -26926,6 +26966,9 @@ static int sym_types(void) {
     Expr *open = status ? NULL : sym_refused();
     if (open && mono_fcnsets) {
         printf("Error: %s: rewriter error: Trying to expand a set of functions. This will blow up the solver.\n", tc_where(open));
+        status = MANYAN_ERROR;
+    } else if (open && mono_string) {
+        printf("Error: %s: unsupported expression: STRING\n", tc_where(open));
         status = MANYAN_ERROR;
     } else if (open && mono_repeat) {
         printf("Error: %s: Apalache!Repeat expects a constant positive integer as its second argument.\n", tc_where(open));
@@ -28300,7 +28343,7 @@ static void reset_check(void) {
     Z(tc_nenv); Z(tc_cached); Z(tc_cached_path); Z(tc_at); Z(tc_made); Z(gen_types); Z(ngen_types);
     Z(call_insts); Z(ncall_insts); Z(tc_seen); Z(ntc_seen); Z(tc_quiet); Z(lib_parsed); Z(tc_decls);
     Z(tc_ndecls); Z(tc_alias_names); Z(tc_alias_types); Z(tc_naliases); Z(atom_fresh);
-    Z(mono_repeat); Z(mono_fcnsets); Z(sym_open_gens); Z(typed_mark);
+    Z(mono_repeat); Z(mono_fcnsets); Z(mono_string); Z(sym_open_gens); Z(typed_mark);
     sym_ovf_guard = L_TRUE;
 #undef Z
     arena = &perm_arena;

@@ -81,7 +81,18 @@ def manyan_outcome(output, code):
     return f"Failure {error.group(1) if error else output.strip()[-200:]}\nexit {code}\n"
 
 
-def apalache_outcome(output, code, directory, config):
+def primes(name, module, seen=None):
+    """Whether name's definition in module, or one it uses, primes a
+    variable: Apalache checks it as an action invariant."""
+    seen = set() if seen is None else seen
+    seen.add(name)
+    found = re.search(rf"^{name}\b[^=\n]*==(.*?)(?=^\S|\Z)", module, flags=re.M | re.S)
+    body = re.sub(r'"[^"]*"', "", found.group(1)) if found else ""
+    return "'" in body or "UNCHANGED" in body or any(
+        primes(used, module, seen) for used in set(re.findall(r"\b\w+\b", body)) - seen)
+
+
+def apalache_outcome(output, code, directory, config, module):
     outcome = re.search(r"The outcome is: (\w+)", output)
     if code in (75, 120, 255):
         return "Refused\n"
@@ -96,15 +107,18 @@ def apalache_outcome(output, code, directory, config):
     found = re.search(r"^Found (\d+) error\(s\)", output, flags=re.M)
     if outcome == "Deadlock":   # Apalache exits 12 for it, TLC (and Manyan) 11
         return f"Deadlock {states}\nexit 11\n"
-    # Apalache numbers the invariants it checks, a labelled conjunction's conjuncts apart.
-    which = re.search(r"State \d+: (?:state|action) invariant (\d+) violated", output)
+    # Apalache numbers the state invariants it checks and the action ones
+    # apart, each in order, a labelled conjunction's conjuncts apart.
+    which = re.search(r"State \d+: (state|action) invariant (\d+) violated", output)
     names, properties = named(config, "INVARIANT"), named(config, "PROPERT")
     if properties and not names:   # its tableau's invariant; Apalache exits 12 for it, TLC (and Manyan) 13
         return f"{outcome} {properties[0] if len(properties) == 1 else '?'}\nexit 13\n"
+    if which:
+        names = [n for n in names if primes(n, module) == (which.group(1) == "action")]
     if len(names) == 1:
         name = names[0]
     else:
-        name = names[int(which.group(1))] if which and int(which.group(1)) < len(names) else "?"
+        name = names[int(which.group(2))] if which and int(which.group(2)) < len(names) else "?"
     return f"{outcome} {name} {states}{errors(int(found.group(1)) if found else 1)}\nexit {code}\n"
 
 
@@ -131,7 +145,8 @@ def run(command, path, oracle, memory):
         if killed:
             return f"{killed}\n", output, None
         if oracle:
-            return apalache_outcome(output, code, directory, (directory / cfg).read_text()), output, None
+            module = re.sub(r"\(\*.*?\*\)|\\\*[^\n]*", "", (directory / path.name).read_text(), flags=re.S)
+            return apalache_outcome(output, code, directory, (directory / cfg).read_text(), module), output, None
         itf = directory / "run/violation.itf.json"
         return manyan_outcome(output, code), output, itf.read_text() if itf.exists() else None
 

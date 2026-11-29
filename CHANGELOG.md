@@ -1,3 +1,20 @@
+Unreleased:
+
+- `-symbolic` checks a specification extending Bags with a variable or
+  constant named as a `LET` definition of Bags', where it refused it
+- `-symbolic` replays a `CHOOSE` no element satisfies with the element
+  it chose, as Apalache's is then some element, where it reported a bug
+- `-symbolic` refuses `STRING`, and an `UNCHANGED` of a variable already
+  assigned, as Apalache does
+- `-symbolic` checks `BagOfAll`, where it said it did not support it
+- `-symbolic` reports the action invariant of a step before the state
+  invariant of the state it reaches, as Apalache checks them; and
+  `tests/symbolic_runner.py` names Apalache's violated invariant by its
+  number among those of its level, where it counted all of them
+- `tests/spec/validation` and `tests/symbolic/validation`, ported from
+  tlaplus/ValidationTestSuite by `tests/validation_port.py`: the models
+  that reach code the other tests do not, and one for each feature
+
 2026-11-29 0.20.1:
 
 TLC's -messagesAsErrors and -DTLA-Library, and properties through

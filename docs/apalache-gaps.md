@@ -40,7 +40,10 @@ whose type is left open; a `Repeat` whose count is no literal; a constant
 the configuration gives a value not of its type; `-max-error` without a
 `VIEW`; a set of sets of functions, `{[S -> T] : x \in U}`, which it
 would expand; a cycle its `OVERRIDE_` definitions make; a `LET` definition of an
-extended module named as a variable or constant of the root; a disjunct,
+extended module named as a variable or constant of the root (Manyan's
+standard modules aside, as Apalache's are its own); `STRING`; an
+`UNCHANGED` of a variable already assigned, which Apalache reads as
+`x' := x`; a disjunct,
 or an arm of `IF` or `CASE`, that assigns other variables than its
 siblings, or a `Next` that leaves a variable unassigned, as Apalache
 finds assignments, by the syntax alone, though TLC never takes it. These 35 checks expect Apalache's refusal, which
@@ -65,6 +68,28 @@ specification Apalache rejects.
   state TLC never reaches. Manyan gives TLC's verdict: a state outside
   the constraints, or reached by a step outside the action constraints,
   has its invariants checked but no successors, and is no deadlock.
+
+## tlaplus/ValidationTestSuite
+
+`tests/validation_port.py` ports to `tests/symbolic/validation` the
+models the suite checks TLC against with Apalache that reach code of
+`-symbolic` the other tests do not, and one for each of its features;
+all give Apalache's verdict. Left out:
+
+- A model whose counterexample does not replay where TLA⁺ leaves the
+  value unspecified: `Head` or `Tail` of `<<>>`, a function applied
+  outside its domain, a tuple's index out of range, `SubSeq` outside
+  its sequence, a `CHOOSE` from an empty set. Apalache gives the value
+  one of its own, and its verdict rests on it; the evaluator every
+  counterexample is replayed through refuses it, as TLC does.
+- `CHOOSE <<u_0, u_1>> \in S` with a `LET` in its condition, on which
+  Apalache fails with an `IllegalArgumentException` it asks to be
+  reported.
+- `UNCHANGED x1` where `x1` is `EmptyBag`: Apalache, inlining `x1`,
+  leaves the type of `EmptyBag` open though `x1` is annotated, and
+  refuses it, where it takes `x' = x1`.
+
+The names are in `SKIP` there.
 
 ## Other commands
 

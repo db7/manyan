@@ -413,7 +413,9 @@ A test in `tests/symbolic` is a module and its configuration, as in
 `-cinit`; `NAME.out` is Apalache's outcome (no error, the invariant
 violated or a deadlock, with the length of the counterexample) and exit
 status. With `NAME.itf.json`, `-run-dir` must write that counterexample. `tests/symbolic/apalache` is ported from Apalache's own
-integration tests by `tests/apalache_port.py`. Each run is killed past
+integration tests by `tests/apalache_port.py`. `tests/symbolic/validation` holds
+the models tlaplus/ValidationTestSuite checks TLC against with Apalache,
+ported by `tests/validation_port.py` as `tests/spec/validation` is. Each run is killed past
 `--memory` MB resident (1000, 3000 with an oracle), and only as many run
 at once as keep to half the machine's memory.
 

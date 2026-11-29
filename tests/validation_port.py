@@ -1,21 +1,27 @@
-"""Port tlaplus/ValidationTestSuite's models to tests/spec/validation.
+"""Port tlaplus/ValidationTestSuite's models to tests/spec/validation and
+tests/symbolic/validation.
 
 usage: validation_port.py SPECIFICATION
 
 SPECIFICATION is the directory `python -m testgen -o OUT -s` writes,
 OUT/specification. Its test cases each pair two of its features, a case
-and a plug, and check with -workers 1, 2 and auto; with 1, each gives the
-model TLC checks and, where it checks TLC against TLC, the reduced
-model, which is checked too. Of those, a test is ported when it reaches
-code of manyan that tests/spec does not (its edges, as a build with
+and a plug, and check with -workers 1, 2 and auto. With 1, each gives the
+model TLC checks and the one it is checked against: a reduced model TLC
+checks too, or a model Apalache checks. The first two are candidates for
+tests/spec, run with the options the suite gives TLC but -fp and
+-metadir (Manyan keeps its states in memory without); Apalache's for tests/symbolic, run with -symbolic and the
+suite's length, 5. Of each, a test is ported when it reaches code of
+manyan its directory's tests do not (its edges, as a build with
 SanitizerCoverage counts them: the fewest tests that reach them all,
-smallest first), and for each feature no test in tests/spec/validation
-names, the smallest test with it as case, else as plug. Each runs with
-the options the suite gives TLC but -fp and -metadir. Tests already
-ported stay, and are part of tests/spec, so a rerun adds only what is
-new. The suite's anomalous conditions, a check short of memory, disk or
-handles, are of the machine and have no test. The expected outcomes are
-then TLC's own: make bless ONLY=validation/.
+smallest first), and for each feature no test ported there names, the
+smallest test with it as case, else as plug. Tests already ported stay
+and count as the directory's, so a rerun adds only what is new. The
+suite's anomalous conditions, a check short of memory, disk or handles,
+are of the machine and have no test; nor do the tests SKIP names, each
+for its reason, nor a model whose counterexample -symbolic cannot replay
+where TLA+ leaves the value unspecified. The expected outcomes are then
+TLC's and Apalache's own: make bless ONLY=validation/ and make
+bless-symbolic ONLY=validation/.
 """
 import hashlib
 import json
@@ -31,7 +37,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from spec_runner import ROOT, guarded, workers
 
-OUT = ROOT / "tests/spec/validation"
 OPTIONS = "-lncheck final -messagesAsErrors 4800,4801,1000,2142,2141,2139,2140,2400,2402,2403,2143,2144,2156"
 # Each process writes the edges it took to $MANYAN_COV/PID.cov, a bit each.
 COVERAGE = r"""
@@ -75,17 +80,65 @@ def edges(directory):
     return bits
 
 
-def models(specification):
-    """Each distinct model with -workers 1, with the test case it is of."""
+def tlc(case, side, model, specification):
+    """A model TLC checks: its test's options, and the engine's for it where the suite has it."""
+    library = model["search_paths"]
+    where = specification / model["path"]
+    return (OPTIONS + (f" -DTLA-Library={':'.join(library)}" if library else ""),
+            ([f"-DTLA-Library={':'.join(str(where / p) for p in library)}"] if library else []) + OPTIONS.split()
+            + model["cmd_options"])
+
+
+def apalache(case, side, model, specification):
+    deadlock = ["-deadlock"] if "--no-deadlock" in model["cmd_options"] else []
+    return " ".join(["-length", "5"] + deadlock), ["-symbolic", "-length", "5"] + deadlock
+
+
+# A counterexample -symbolic finds that does not replay where TLA+ leaves the
+# value unspecified: Apalache's verdict there is of its own value, which TLC's
+# evaluator, as Manyan's, refuses.
+UNSPECIFIED = re.compile(r"does not replay: (Attempted to (apply (Head|Tail) to the empty sequence|apply function|"
+                         r"access index \d+ of tuple|compute the value of an expression of form\nCHOOSE x \\in S: P, "
+                         r"but no element)|The \w+ argument of SubSeq must be in the domain)")
+
+# The tests left out, and why.
+CHOOSE_TUPLE = "Apalache fails on CHOOSE <<u_0, u_1>> \\in S, an IllegalArgumentException"
+EMPTY_BAG = ("Apalache refuses UNCHANGED of an operator that is EmptyBag: inlined, its type is left open, though "
+             "annotated, as it is not in x' = EmptyBag")
+SKIP = {
+    "tests/symbolic/validation/unchanged_bag_empty_bag": EMPTY_BAG,
+    "tests/symbolic/validation/unchanged_bag_empty_bag_no_deadlock": EMPTY_BAG,
+    "tests/symbolic/validation/choose_in_def_in_def2": CHOOSE_TUPLE,
+    "tests/symbolic/validation/choose_in_def_in_def2_no_deadlock": CHOOSE_TUPLE,
+}
+
+# Each directory a port writes: the runner of its tests, the options it
+# runs them with too, the models it takes and how it says what checks them.
+TARGETS = [
+    ("tests/spec/validation", "tests/spec_runner.py", ["", " -workers 4"], tlc,
+     {("ref-tlc", "tlc"): "the model TLC checks", ("ref-tlc", "ref"): "the reduced model TLC is checked against",
+      ("ref-apalache", "tlc"): "the model TLC checks"}),
+    ("tests/symbolic/validation", "tests/symbolic_runner.py", [""], apalache,
+     {("ref-apalache", "ref"): "the model Apalache checks TLC against"}),
+]
+
+
+def models(cases, sides, options, specification):
+    """Each distinct model with -workers 1 of a test case's side in sides."""
     found = {}
-    for case in json.loads((specification / "specification.json").read_text())["testcases"].values():
-        if case["type"] not in ("ref-tlc", "ref-apalache") or case["tlc"]["cmd_options"] != ["-workers", "1"]:
+    for case in cases:
+        if case["type"] == "skipped" or case["tlc"]["cmd_options"] != ["-workers", "1"]:
             continue
-        for side in ("tlc", "ref") if case["type"] == "ref-tlc" else ("tlc",):
+        for side in ("tlc", "ref"):
+            if (case["type"], side) not in sides:
+                continue
             model = case[side]
             key = hashlib.sha1(json.dumps([[m["path"], m["digest"]] for m in model["modules"]] +
-                                          [model["cfg"]["digest"], model["search_paths"]]).encode()).hexdigest()
-            found.setdefault(key, dict(model, desc=case["desc"], side=side))
+                                          [model["cfg"]["digest"], model["search_paths"],
+                                           model["cmd_options"]]).encode()).hexdigest()
+            found.setdefault(key, dict(model, desc=case["desc"], which=sides[case["type"], side],
+                                       reduced=(case["type"], side) == ("ref-tlc", "ref"),
+                                       options=options(case, side, model, specification)))
     return found
 
 
@@ -97,7 +150,7 @@ def name(model):
     words = [desc["case_feature"], desc["plug_feature"]] if "case_feature" in desc else \
         [model["path"].split("/")[0].removesuffix("-dl")]
     text = "_".join(re.sub(r"(?<=[a-z0-9])(?=[A-Z])|-", "_", w).lower() for w in words)
-    return text + ("" if desc["check_deadlock"] else "_no_deadlock") + ("_reduced" if model["side"] == "ref" else "")
+    return text + ("" if desc["check_deadlock"] else "_no_deadlock") + ("_reduced" if model["reduced"] else "")
 
 
 def features(model):
@@ -105,7 +158,7 @@ def features(model):
     return {desc["case_feature"], desc["plug_feature"]} if "case_feature" in desc else set()
 
 
-def port(model, specification):
+def port(model, specification, out):
     """Write model as a test: its main module renamed, its configuration
     after it, the modules it uses in NAME.files where they are."""
     test, source = name(model), specification / model["path"]
@@ -115,52 +168,23 @@ def port(model, specification):
             f"SYMMETRY {desc['symmetry']}; invariant {desc['invariant']}, property {desc['property']}"
             + (", with a VIEW" if desc["view"] else ""))
     what += f", CHECK_DEADLOCK {str(desc['check_deadlock']).upper()}"
-    which = "the reduced model TLC is checked against" if model["side"] == "ref" else "the model TLC checks"
-    library = f" -DTLA-Library={':'.join(model['search_paths'])}" if model["search_paths"] else ""
-    header = f"\\* ValidationTestSuite: {what}; {which}.\n\\* options: {OPTIONS}{library}\n"
+    header = f"\\* ValidationTestSuite: {what}; {model['which']}.\n\\* options: {model['options'][0]}\n"
     text = (source / f"{main}.tla").read_text()
     text = re.sub(rf"^(-{{4,}}\s*MODULE\s+){main}\b(.*)\n", lambda m: f"{m.group(1)}{test}{m.group(2)}\n{header}",
                   text, count=1, flags=re.MULTILINE)
     config = re.sub(r"^\\\* CONFIG.*\n", "", (source / model["cfg"]["file"]).read_text(), flags=re.MULTILINE)
-    (OUT / f"{test}.tla").write_text(text.rstrip("\n") + "\n" + config.strip("\n") + "\n")
+    (out / f"{test}.tla").write_text(text.rstrip("\n") + "\n" + config.strip("\n") + "\n")
     for module in model["modules"]:
         if module["name"] != main:
-            target = OUT / f"{test}.files" / module["path"] / f"{module['name']}.tla"
+            target = out / f"{test}.files" / module["path"] / f"{module['name']}.tla"
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(source / module["path"] / f"{module['name']}.tla", target)
 
 
-def main():
-    specification = Path(sys.argv[1])
-    OUT.mkdir(parents=True, exist_ok=True)
-    named = set()
-    for test in OUT.glob("*.tla"):
-        found = re.search(r"^\\\* ValidationTestSuite: (\w+) with (\w+),", test.read_text(), flags=re.MULTILINE)
-        named |= set(found.groups()) if found else set()
-    found = models(specification)
-    with tempfile.TemporaryDirectory() as scratch:
-        scratch = Path(scratch)
-        engine = build(scratch)
-        (scratch / "spec").mkdir()
-        for command in (str(engine), f"{engine} -workers 4"):
-            subprocess.run([sys.executable, str(ROOT / "tests/spec_runner.py"), command], stdout=subprocess.DEVNULL, check=False,
-                           env=dict(os.environ, MANYAN_COV=str(scratch / "spec")))
-        covered = edges(scratch / "spec")
-
-        def reach(item):
-            key, model = item
-            runs = scratch / key
-            runs.mkdir()
-            library = ([f"-DTLA-Library={':'.join(str(specification / model['path'] / p) for p in model['search_paths'])}"]
-                       if model["search_paths"] else [])
-            command = (["env", f"MANYAN_COV={runs}", str(engine)] + library + OPTIONS.split() + ["-metadir", str(runs / "meta")] +
-                       model["cmd_options"] + ["-config", model["cfg"]["file"], model["main_module"] + ".tla"])
-            guarded(command, specification / model["path"], 120, 1000)
-            reached = edges(runs)
-            shutil.rmtree(runs)
-            return key, reached
-        with ThreadPoolExecutor(workers(1000)) as pool:
-            reached = dict(pool.map(reach, found.items()))
+def select(found, covered, reached, named, specification):
+    """The keys of the fewest models that reach what covered does not, then
+    of the smallest not reduced that names each feature named does not,
+    as case first."""
     size = {key: (sum((specification / m["path"] / x["path"] / f"{x['name']}.tla").stat().st_size for x in m["modules"]),
                   m["path"]) for key, m in found.items()}
     wanted, picked = 0, []
@@ -173,19 +197,58 @@ def main():
         wanted &= ~reached[key]
     for key in picked:
         named |= features(found[key])
-    for key in sorted(found, key=lambda k: size[k]):
-        desc = found[key]["desc"]
-        if "case_feature" in desc and desc["case_feature"] not in named and found[key]["side"] == "tlc":
-            picked.append(key)
-            named |= features(found[key])
-    for key in sorted(found, key=lambda k: size[k]):
-        missing = features(found[key]) - named
-        if missing and found[key]["side"] == "tlc":
-            picked.append(key)
-            named |= missing
-    for key in picked:
-        port(found[key], specification)
-    print(len(picked), "tests added,", len(list(OUT.glob("*.tla"))), "in", OUT.relative_to(ROOT))
+    for role in ("case_feature", "plug_feature"):
+        for key in sorted(found, key=lambda k: size[k]):
+            feature = found[key]["desc"].get(role)
+            if feature and feature not in named and not found[key]["reduced"]:
+                picked.append(key)
+                named |= features(found[key])
+    return picked
+
+
+def main():
+    specification = Path(sys.argv[1])
+    cases = list(json.loads((specification / "specification.json").read_text())["testcases"].values())
+    with tempfile.TemporaryDirectory() as scratch:
+        scratch = Path(scratch)
+        engine = build(scratch)
+        for directory, runner, variants, options, sides in TARGETS:
+            out = ROOT / directory
+            out.mkdir(parents=True, exist_ok=True)
+            named = set()
+            for test in out.glob("*.tla"):
+                found = re.search(r"^\\\* ValidationTestSuite: (\w+) with (\w+),", test.read_text(), flags=re.MULTILINE)
+                named |= set(found.groups()) if found else set()
+            baseline = scratch / "baseline"
+            baseline.mkdir()
+            for variant in variants:
+                subprocess.run([sys.executable, str(ROOT / runner), f"{engine}{variant}"], stdout=subprocess.DEVNULL,
+                               check=False, env=dict(os.environ, MANYAN_COV=str(baseline)))
+            covered = edges(baseline)
+            shutil.rmtree(baseline)
+            found = {key: m for key, m in models(cases, sides, options, specification).items()
+                     if f"{directory}/{name(m)}" not in SKIP}
+
+            def reach(item):
+                key, model = item
+                runs = scratch / key
+                runs.mkdir()
+                command = (["env", f"MANYAN_COV={runs}", str(engine)] + model["options"][1]
+                           + ["-config", model["cfg"]["file"], model["main_module"] + ".tla"])
+                output = guarded(command, specification / model["path"], 120, 1000)[1]
+                reached = edges(runs)
+                shutil.rmtree(runs)
+                return key, None if UNSPECIFIED.search(output) else reached
+            with ThreadPoolExecutor(workers(1000)) as pool:
+                reached = dict(pool.map(reach, found.items()))
+            unspecified = [key for key, bits in reached.items() if bits is None]
+            for key in unspecified:
+                del found[key], reached[key]
+            picked = select(found, covered, reached, named, specification)
+            for key in picked:
+                port(found[key], specification, out)
+            print(len(picked), "tests added,", len(list(out.glob("*.tla"))), "in", directory + ";",
+                  len(unspecified), "left out, their verdicts of values TLA+ leaves unspecified")
 
 
 if __name__ == "__main__":
