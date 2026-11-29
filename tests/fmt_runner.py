@@ -7,7 +7,8 @@ NAME.out is the expected formatted output (or `PARSE ERROR\\nexit 150\\n` for a
 module with a syntax error). For each valid module, `-fmt` must:
   1. match NAME.out;
   2. be idempotent: formatting NAME.out produces NAME.out again;
-  3. with --oracle, produce a module accepted by SANY.
+  3. with --oracle, produce a module SANY accepts, or rejects in its
+     semantics as it rejects NAME.tla (as an operator's arity).
 """
 import argparse
 import re
@@ -21,6 +22,7 @@ from pathlib import Path
 from spec_runner import ROOT, guarded, workers
 
 TESTS = ROOT / "tests/fmt"
+PARSE_FAILED = 255   # SANY -error-codes' exit when a module does not parse
 
 
 def extract_comments(src):
@@ -136,6 +138,8 @@ def main():
             if actual != expected:
                 notes.append("output differs")
             if actual is not None and not actual.startswith("PARSE ERROR\n"):
+                if oracle:
+                    _, _, given, _ = guarded(oracle + ["-error-codes", path.name], directory, 60, memory)
                 if extract_comments(path.read_text()) != extract_comments(actual):
                     notes.append("comments changed")
                 (directory / path.name).write_text(actual)
@@ -144,7 +148,7 @@ def main():
                     notes.append("not idempotent")
                 if oracle:
                     _, sout, scode, skilled = guarded(oracle + ["-error-codes", path.name], directory, 60, memory)
-                    if skilled or scode != 0:
+                    if skilled or scode not in (0, given) or scode == PARSE_FAILED:
                         notes.append(f"SANY failed ({skilled or scode})")
                         output += "\n--- SANY ---\n" + sout
         return path, not notes, notes, output
