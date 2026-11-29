@@ -3,6 +3,11 @@ Unreleased:
 - `-messagesAsErrors CODES`, as TLC's (#42): the warnings of these TLC
   and SANY codes are errors, as TLC reports them; `ManyanOptions`
   gains `messages_as_errors`, after `gzip`
+- `-DTLA-Library=DIRS`, as TLC's (#40): a module not beside the spec is
+  looked for in each directory, in order, before the standard modules
+- fixed (#41): a PROPERTY through a call of an operator parameter, an
+  operator or a LAMBDA given as an argument, is expanded as TLC expands
+  it, where Manyan said it could not handle the temporal formula
 
 2026-11-29 0.20.0:
 

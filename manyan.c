@@ -4771,6 +4771,7 @@ static char *monolith_module(const char *name) {
     return start ? xstrdup(start) : NULL;
 }
 
+static int *prop(const char *key);
 static Module *load_module(int name, Module *from) {
     for (Module *o = from; o; o = o->outer)
         for (int i = 0; i < o->nnested; i++) if (o->nested[i]->name == name) return o->nested[i];
@@ -4780,6 +4781,20 @@ static Module *load_module(int name, Module *from) {
     char *path = xmalloc(strlen(spec_dir) + strlen(S(name)) + 8);
     sprintf(path, "%s%s.tla", spec_dir, S(name));
     char *file = read_file(path);
+    /* then, as TLC, each directory of -DTLA-Library in order, before the
+       standard modules; separated as Java's File.pathSeparator */
+    int *dirs = prop("-DTLA-Library");
+    for (const char *d = *dirs == intern("-DTLA-Library") ? "" : S(*dirs); !file && *d; ) {
+#ifdef __CYGWIN__
+        size_t n = strcspn(d, ";");
+#else
+        size_t n = strcspn(d, ":");
+#endif
+        path = xrealloc(path, n + strlen(S(name)) + 8);
+        sprintf(path, "%.*s/%s.tla", n ? (int)n : 1, n ? d : ".", S(name));
+        file = read_file(path);
+        d += n + !!d[n];
+    }
     int standard = 0;
     if (file) text = file;
     else {
@@ -16599,6 +16614,33 @@ static int collect_ctx(Ctx c, void *data) {
     return 0;
 }
 
+/* The context of d's body, d applied in c to args, as TLC expands a call
+   in a property: an operator argument by its value, another unevaluated;
+   env is d's own. */
+static Ctx call_ctx(Def *d, Env *env, Inst *inst, Expr **args, Ctx c) {
+    for (int i = 0; i < d->nparams; i++)
+        env = d->params[i]->arity ? mk_binding(d->params[i], eval_operator_arg(args[i], c), env)
+                                  : mk_thunk(d->params[i], args[i], c, env);
+    return (Ctx){env, inst};
+}
+
+/* The operator a call of an operator parameter applies, defined in the
+   spec or a LAMBDA, with *at the context of its body; NULL for another. */
+static Def *param_op(Expr *e, Ctx c, Ctx *at) {
+    Env *b = e->def->kind == D_PARAM ? env_find(c.env, e->def) : NULL;
+    Value *op = b ? force(b) : NULL;
+    if (!op || op->kind != V_OPER || op->u.op.table) return NULL;
+    Def *d = op->u.op.def->replacement ? op->u.op.def->replacement : op->u.op.def;
+    if (d->kind != D_OP || d->native || d->nparams != e->n) return NULL;
+    Env *env = op->u.op.env;
+    if (d->local == 2) {   /* as apply_oper */
+        Env *own = env_find(env, d);
+        if (own) env = own->ctx_env;
+    }
+    *at = call_ctx(d, env, op->u.op.inst, e->args, c);
+    return d;
+}
+
 static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int *n) {
     Buf b = {0};
     switch (eval_depth < 5000 ? e->kind : -1) {
@@ -16619,12 +16661,17 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind != D_OP || d->native || d->nparams != e->n || (e->n && (call || d->recursive))) break;
-        Env *env = d->local == 2 ? c.env : NULL;
-        for (int i = 0; i < e->n; i++)
-            env = d->params[i]->arity ? mk_binding(d->params[i], eval_operator_arg(e->args[i], c), env)
-                                      : mk_thunk(d->params[i], e->args[i], c, env);
         eval_depth++;
-        property_parts(d->body, call, (Ctx){env, c.inst}, e->def->name, out, n);
+        property_parts(d->body, call, call_ctx(d, d->local == 2 ? c.env : NULL, c.inst, e->args, c), e->def->name, out, n);
+        eval_depth--;
+        return;
+    }
+    case K_PARAMCALL: {   /* of an operator argument: its body, named by the parameter */
+        Ctx at;
+        Def *d = call ? NULL : param_op(e, c, &at);
+        if (!d) break;
+        eval_depth++;
+        property_parts(d->body, call, at, e->def->name, out, n);
         eval_depth--;
         return;
     }
@@ -17556,12 +17603,17 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind != D_OP || d->native) break;
-        Env *env = d->local == 2 ? env_find(c.env, d)->ctx_env : NULL;
-        for (int i = 0; i < e->n; i++)
-            env = d->params[i]->arity ? mk_binding(d->params[i], eval_operator_arg(e->args[i], c), env)
-                                      : mk_thunk(d->params[i], e->args[i], c, env);
         deeper();
-        TF *t = to_tf(d->body, (Ctx){env, c.inst}, neg);
+        TF *t = to_tf(d->body, call_ctx(d, d->local == 2 ? env_find(c.env, d)->ctx_env : NULL, c.inst, e->args, c), neg);
+        eval_depth--;
+        return t;
+    }
+    case K_PARAMCALL: {
+        Ctx at;
+        Def *d = param_op(e, c, &at);
+        if (!d) break;
+        deeper();
+        TF *t = to_tf(d->body, at, neg);
         eval_depth--;
         return t;
     }

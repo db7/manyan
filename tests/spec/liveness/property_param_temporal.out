@@ -1,0 +1,2 @@
+Error: TLC cannot handle the temporal formula line 10, col 12 to line 10, col 12 of module property_param_temporal
+exit 255
