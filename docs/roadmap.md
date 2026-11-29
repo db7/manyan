@@ -101,11 +101,11 @@ from TLC.
 - Done in 0.14.0: the executable on PyPI, a WebAssembly build on npm, and
   a browser playground that checks a pasted spec with nothing installed.
 
-## Next: 0.20.0
+## Next: 0.21.0
 
-0.19 wrote, read and named TLC's files: `-dump`, `-dumpTrace tla`,
-`-metadir` with a fingerprint set on disk as TLC's, `-checkpoint`,
-`-recover` and `-gzip`, and a simulation's closing report as TLC's.
+0.20 followed TLC 1.8.0 to 40a7882 and read `@` as TLA⁺ and SANY do:
+`@'` is `(f[d])'`, in model checking and `-symbolic`, and `@` is of the
+level of the function it updates.
 
 1. **Liveness on every core.** A property of state atoms alone is
    checked on one process, where forking the workers costs more than

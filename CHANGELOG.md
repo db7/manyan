@@ -1,3 +1,25 @@
+2026-11-29 0.20.0:
+
+The oracle is TLC 1.8.0 at 40a7882, and `@` is what TLA⁺ says it is.
+
+- the oracle is TLC 1.8.0 at 40a7882, every test blessed by it;
+  `TLCGet("revision")` names that build
+- fixed: in `[f EXCEPT ![d] = e]`, `@'` is `(f[d])'`, where it was `@`, in
+  model checking, simulation and `-symbolic`; TLC still takes `@`
+  (tlaplus#1521): a semantics test, as Apalache's verdict
+- `-lint`, as SANY 40a7882: `@` is of the level of the function its
+  clause updates, so `@'` of an action is a level error; `{<<@>> \in S}`
+  is a set, not a filter; `@` as a declared or bound name, a label or a
+  field was already a parse error. Upstream's 46 cases of `@` pass
+- `ToString` and `ToJson` print a record as TLC's Java keeps it, as
+  written, in the search; `CounterExample` as TLC builds it, its state
+  first
+- fixed: `s!Q(Small)`, `s` a variable, is refused as SANY refuses it,
+  before its arguments are resolved
+- tests of TLC's open bugs: an `EXCEPT` on a lazy function TLC ignores
+  (tlaplus#1515), which Manyan applies; a liveness violation TLC missed
+  (tlaplus#1523), which both report
+
 2026-11-29 0.19.1:
 
 - 0.19.0 on npm: its release skipped the WebAssembly package, as a test
