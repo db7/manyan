@@ -16,6 +16,7 @@ from TLC.
   against TLC (`make full-bench`) and publish how many give identical
   output ([full benchmark](fullbench.md)). Each spec that differs becomes
   a test in `tests/spec`, then a fix. The goal is all of them.
+- Pass [tlaplus/model-checker-hardening](https://github.com/tlaplus/model-checker-hardening).
 - Check and pass [tlaplus/ValidationTestSuite](https://github.com/tlaplus/ValidationTestSuite),
   TLC's qualification suite for ISO 26262 and other safety-critical use:
   tests made from pairwise combinations of over 100 features of a subset
