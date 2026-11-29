@@ -1,8 +1,8 @@
 ---- MODULE tla_library ----
 \* -DTLA-Library: TLC looks for a module in the spec's directory, then in
-\* each directory the property names, in order (#40). Helper is in both;
-\* lib1's is found.
-\* options: -DTLA-Library=lib1:lib2
+\* each directory the property names, in order (#40): Helper is beside
+\* the spec and in lib, and the spec's is found; Other only in lib.
+\* options: -DTLA-Library=lib
 EXTENDS Helper, Other
 VARIABLE x
 Init == x = Val
