@@ -16,6 +16,14 @@ from TLC.
   against TLC (`make full-bench`) and publish how many give identical
   output ([full benchmark](fullbench.md)). Each spec that differs becomes
   a test in `tests/spec`, then a fix. The goal is all of them.
+- Check and pass [tlaplus/ValidationTestSuite](https://github.com/tlaplus/ValidationTestSuite),
+  TLC's qualification suite for ISO 26262 and other safety-critical use:
+  tests made from pairwise combinations of over 100 features of a subset
+  of TLA⁺. Run what it generates with Manyan in TLC's place, with one
+  worker, two and all, and with `-symbolic` in Apalache's, and publish
+  how many pass, as the full benchmark does. Each difference becomes a
+  test in `tests/spec`, then a fix, but for those its `explanation.yaml`
+  accepts of TLC. It pins TLC 1.7.2, where the oracle is 1.8.0.
 - The [manual](manual.md#limitations) lists the gaps left by decision,
   each with its reason; one is reopened when a specification needs it.
   Its known gaps are to be closed. Two differences are TLC's threads'
