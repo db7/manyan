@@ -1,4 +1,7 @@
-Unreleased:
+2026-12-01 0.20.2:
+
+Passes tlaplus/ValidationTestSuite in TLC's place, and -symbolic's
+fixes from its Apalache models.
 
 - `-metadir` makes the directories it names that do not exist, as TLC
   does, where it failed with `cannot make`: tlaplus/ValidationTestSuite
