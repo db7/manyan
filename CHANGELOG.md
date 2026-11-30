@@ -1,5 +1,9 @@
 Unreleased:
 
+- `-metadir` makes the directories it names that do not exist, as TLC
+  does, where it failed with `cannot make`: tlaplus/ValidationTestSuite
+  gives each run a directory under a `/tmp` its sandbox leaves empty
+
 - A value with a string holding `"` prints on one line, as TLC's pretty
   printer, which cannot parse it, prints it (ToJson's output)
 - `ToString` and `ToJson` print a record before the search, and a

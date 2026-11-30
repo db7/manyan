@@ -12197,6 +12197,8 @@ static const char *run_dir(void) {
     strftime(name, sizeof name, "%y-%m-%d-%H-%M-%S", localtime_r(&t.tv_sec, &tm));
     char *path = xmalloc(strlen(base) + sizeof name + 24);
     strcpy(path, base);
+    for (char *p = path + 1; *p; p++)   /* its parents too, as TLC makes them */
+        if (*p == '/') *p = 0, mkdir(path, 0777), *p = '/';
     int again = !mkdir(base, 0777) || errno == EEXIST;
     for (long ms = t.tv_nsec / 1000000; again; ms++) {   /* one started as another did: the next millisecond's */
         sprintf(path, "%s/%s.%03ld", base, name, ms);
