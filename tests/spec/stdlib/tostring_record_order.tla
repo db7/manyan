@@ -1,8 +1,7 @@
 ---- MODULE tostring_record_order ----
 \* ToString and ToJson print a record as TLC's Java keeps it, as written,
 \* where Print sorts its fields; a constant TLC computes before the search
-\* is sorted, and EXCEPT keeps the order it updates. In the search: before it
-\* Manyan sorts them (docs/roadmap.md).
+\* is sorted, and EXCEPT keeps the order it updates.
 EXTENDS Naturals, Sequences, TLC, Json
 VARIABLE x
 X == [a |-> 0]

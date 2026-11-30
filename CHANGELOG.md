@@ -1,5 +1,11 @@
 Unreleased:
 
+- A value with a string holding `"` prints on one line, as TLC's pretty
+  printer, which cannot parse it, prints it (ToJson's output)
+- `ToString` and `ToJson` print a record before the search, and a
+  variable's in its state's invariants, as TLC 1.8.0 at 40a7882 does: the
+  roadmap's and manual's difference no longer holds
+
 - `-symbolic` checks a specification extending Bags with a variable or
   constant named as a `LET` definition of Bags', where it refused it
 - `-symbolic` replays a `CHOOSE` no element satisfies with the element

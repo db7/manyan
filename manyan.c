@@ -964,6 +964,7 @@ static int pp_odd_name(int name) {
 static int pp_plain(Value *v) {
     if (v->kind == V_LAMBDA) return try_realize(v)->kind == V_LAMBDA;   /* TLC cannot parse <expression ...> */
     if (v->kind == V_MODEL) return pp_odd_name((int)v->u.i);
+    if (v->kind == V_STR) return strchr(S(v->u.i), '"') != NULL;   /* TLC cannot parse one with \" */
     if (v->kind == V_INTERVAL) return v->n && v->u.range.lo < 0;   /* TLC cannot parse -1..3 */
     if (v->kind == V_LAZY && !expandable(v)) return 1;
     if (v->kind == V_LAZY) return pp_plain(normalize_set(v));

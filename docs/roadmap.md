@@ -32,13 +32,6 @@ from TLC.
   stops early, and the counts after an error stops a simulation, as
   TLC's worker runs on until stopped (the runners keep those lines but
   for their numbers).
-- Open, found by the fuzzers:
-  - `ToString` and `ToJson` keep a record's written order, as TLC's Java
-    does, only in the search. Before it (an `ASSUME`, a constant-level
-    invariant) Manyan sorts the fields, where TLC sorts only a
-    constant's definition; and a variable's record keeps its order in
-    its state's invariants, where TLC sorted it as it fingerprinted the
-    state.
 - Follow new TLC releases: re-pin the oracle and re-bless the tests that
   changed.
 - Give TLC's counterexample to a temporal property. Of 1500 random graphs
