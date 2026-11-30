@@ -27269,9 +27269,10 @@ static void fmt_puts(Fmt *f, const char *s) { fmt_putn(f, s, strlen(s)); }
 static void fmt_spaces(Fmt *f, int n) {
     if (n <= 0) return;
     if (f->measure) { f->col += n; return; }
-    static const char sp[64] = "                                                                ";
+    static const char sp[] = "                                                                ";
+    const int chunk = (int)sizeof sp - 1;
     while (n > 0) {
-        int k = n > 64 ? 64 : n;
+        int k = n > chunk ? chunk : n;
         buf_add(&f->out, sp, (size_t)k);
         f->col += k;
         n -= k;
