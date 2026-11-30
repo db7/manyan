@@ -113,6 +113,15 @@ level of the function it updates.
    they save ([optimizations](optimizations.md)). Make more workers
    check it faster, its output unchanged.
 
+## Considering
+
+- **TLAPS.** Check proofs as TLAPS does, conformant with tlapm. It is a lot
+  of work. Manyan already parses and resolves proofs as SANY; next would come
+  the obligations, which `tlapm -N --toolbox 0 0 --printallobs` prints
+  without proving, so they can be tested against it as TLC's output is. The
+  provers are the most work: Z3, Zenon and LS4 are each a project of their
+  own, and Isabelle is out of reach in C.
+
 ## What stays
 
 - The core language in one C file and one header, and the operators TLC
