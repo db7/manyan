@@ -12190,6 +12190,10 @@ static int nrun_files;
 static const char *run_dir(void) {
     if (run_path) return run_path;
     const char *base = metadir ? metadir : "states";
+    if (!*base) {
+        fprintf(stderr, "manyan: -metadir requires a nonempty path\n");
+        stop(MANYAN_ERROR);
+    }
     struct timespec t;
     struct tm tm;
     char name[32];
