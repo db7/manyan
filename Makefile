@@ -366,6 +366,7 @@ site: javascript/manyan.mjs
 	cp javascript/index.js javascript/engine.js javascript/worker.js javascript/manyan.mjs javascript/manyan.wasm $(OBJDIR)/site/manyan/
 	git rev-parse HEAD > $(OBJDIR)/site/commit.txt
 	touch $(OBJDIR)/site/.nojekyll
+	echo manyan.julin.ai > $(OBJDIR)/site/CNAME
 
 install: manyan
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/include

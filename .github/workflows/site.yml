@@ -1,6 +1,7 @@
 # Each push to main builds manyan for WebAssembly and runs the conformance
 # suite with it, then serves the site from the gh-pages branch: docs/ as
-# HTML pages, with the playground (make site).
+# HTML pages, with the playground (make site), at manyan.julin.ai: the site
+# carries its CNAME, as each push replaces the branch.
 name: site
 
 on:
